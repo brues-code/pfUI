@@ -229,7 +229,7 @@ pfUI:RegisterModule("swingtimer", function ()
     S.cachedCleaveSlots = {}
     S.cachedMaulSlots   = {}
     if not (S.isWarrior or S.isDruid) then return end
-    for slot = 1, 120 do
+    for slot = 1, 360 do
       local kind, id = GetActionInfo(slot)
       local name
       if kind == "spell" then
@@ -249,7 +249,7 @@ pfUI:RegisterModule("swingtimer", function ()
 
   local function CheckQueuedAction(slotList)
     for i = 1, table.getn(slotList) do
-      if IsCurrentAction(slotList[i]) then return true end
+      if C_ActionBar.IsCurrentAction(slotList[i]) then return true end
     end
     return false
   end

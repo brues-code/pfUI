@@ -870,8 +870,8 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
 
       -- update with SuperMacro textures
       if not button then return end
-      if button.bar and button.bar > 10 then return end
-      local text = GetActionText(button:GetID())
+      if button.kind ~= "action" then return end
+      local text = C_ActionBar.GetActionText(button.id)
 
       if text then
         if _G.SM_ACTION_SPELL and _G.SM_ACTION_SPELL["regular"] and _G.SM_ACTION_SPELL["regular"][text] then
@@ -895,7 +895,7 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
 
     -- trigger the event whenever SuperMacro got an update
     hooksecurefunc("SM_UpdateActionSpell", function()
-      for slot=1,120 do pfUI.bars.QueueSlot(slot) end
+      for slot in pairs(pfUI.bars.buttons) do pfUI.bars.QueueSlot(slot) end
     end)
   end)
 
