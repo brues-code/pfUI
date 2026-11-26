@@ -13,6 +13,10 @@ pfUI:RegisterModule("actionbar", function ()
   local updatecache = { } -- contains a list of buttons slots that shall be refreshed later -> [slot] = true
   local buttoncache = { } -- contains a list of all buttons ever created -> [slot] = frame
 
+  -- in the gamepad interface style the gamepad bar stands in for bars 1-10.
+  -- The style holds for the session: a change reloads the interface.
+  local gamepadstyle = InputUtil.IsGamepadUIEnabled()
+
   -- ClassicAPI's left/right modifier state, which unlike IsShiftKeyDown is
   -- corrected for keys released while the game was in the background
   local function ShiftDown() return IsLeftShiftKeyDown() or IsRightShiftKeyDown() end
@@ -245,7 +249,7 @@ pfUI:RegisterModule("actionbar", function ()
 
     if _G.LOCK_ACTIONBAR == "1" and not (pfUI_config.bars.shiftdrag == "1" and IsShiftKeyDown()) then return end
 
-    if self.bar == 12 then
+    if self.kind == "pet" then
       PickupPetAction(self.id)
     else
       PickupAction(self.id)
@@ -259,53 +263,34 @@ pfUI:RegisterModule("actionbar", function ()
       MacroFrame_SaveMacro()
     end
 
-    if self.bar == 12 then
+    if self.kind == "pet" then
       PickupPetAction(self.id)
     else
       PlaceAction(self.id)
     end
   end
 
-  local mouse
-  local function ButtonAnimate(self)
-    local self = self or this
-    mouse = arg1 and not keystate
+  -- A press of a button: `state` is "down" or "up" for a key, nil for a mouse
+  -- click, and `mousebutton` the clicked mouse button. The action fires on the
+  -- key edge the keydown option asks for, or on the click.
+  local function Press(self, state, mousebutton)
+    local mouse = mousebutton and not state
 
-    -- trigger action animation
-    if ( pfUI_config.bars.keydown == "1" and keystate == "down" ) or (pfUI_config.bars.keydown == "0" and keystate == "up" ) or self.bar == 11 or mouse then
-      if C.bars.animmode == "keypress" and ( self:GetAlpha() > .1  or C.bars.animalways == "1" ) then
-        PlayButtonAnimation(self)
-      end
-    end
-
-    -- handle button highlight
-    if keystate == "down" then
-      self.highlight:Show()
-    elseif not MouseIsOverHitRect(self) then
-      self.highlight:Hide()
-    end
-  end
-
-  local function ButtonClick(self)
-    local self = self or this
-
-    local grid = self.bar == 12 and showgrid_pet or showgrid
-    local mouse = arg1 and not keystate
-    local keystate = keystate
+    local grid = self.kind == "pet" and showgrid_pet or showgrid
     local slfcast = C.bars.altself == "1" and IsAltKeyDown() and true or self.slfcast
-    slfcast = C.bars.rightself == "1" and arg1 and arg1 == "RightButton" and true or slfcast
+    slfcast = C.bars.rightself == "1" and mousebutton == "RightButton" and true or slfcast
     self.slfcast = nil
-    if ( C.bars.keydown == "1" and keystate == "down" and not drag_active ) or (C.bars.keydown == "0" and keystate == "up" or drag_active ) or self.bar == 11 or mouse then
-      if self.bar == 11 then
+    if ( C.bars.keydown == "1" and state == "down" and not drag_active ) or (C.bars.keydown == "0" and state == "up" or drag_active ) or self.kind == "stance" or mouse then
+      if self.kind == "stance" then
         CastShapeshiftForm(self.id)
       elseif grid == 1 then
-        if self.bar == 12 then
+        if self.kind == "pet" then
           PickupPetAction(self.id)
         else
           PickupAction(self.id)
         end
-      elseif self.bar == 12 then
-        if arg1 == "LeftButton" then
+      elseif self.kind == "pet" then
+        if mousebutton == "LeftButton" then
           if IsPetAttackActive(self.id) then
             PetStopAttack()
           else
@@ -322,6 +307,25 @@ pfUI:RegisterModule("actionbar", function ()
         UseAction(self.id, nil, slfcast)
       end
     end
+
+    -- trigger action animation
+    if ( C.bars.keydown == "1" and state == "down" ) or (C.bars.keydown == "0" and state == "up" ) or self.kind == "stance" or mouse then
+      if C.bars.animmode == "keypress" and ( self:GetAlpha() > .1  or C.bars.animalways == "1" ) then
+        PlayButtonAnimation(self)
+      end
+    end
+
+    -- handle button highlight
+    if state == "down" then
+      self.highlight:Show()
+    elseif not MouseIsOverHitRect(self) then
+      self.highlight:Hide()
+    end
+  end
+
+  -- clicks and key bindings (pfActionButton clicks the button)
+  local function ButtonClick(self)
+    Press(self or this, keystate, arg1)
   end
 
   local function ButtonEnter(self)
@@ -334,9 +338,9 @@ pfUI:RegisterModule("actionbar", function ()
     GameTooltip:ClearLines()
     GameTooltip_SetDefaultAnchor(GameTooltip, self)
 
-    if self.bar == 11 then
+    if self.kind == "stance" then
       GameTooltip:SetShapeshift(self.id)
-    elseif self.bar == 12 then
+    elseif self.kind == "pet" then
       local name, _, _, token = GetPetActionInfo(self.id)
       if token then
         GameTooltip:AddLine(_G[name])
@@ -365,12 +369,12 @@ pfUI:RegisterModule("actionbar", function ()
 
   -- item counts and equipped border, the parts of a slot an inventory change touches
   local function ButtonInventoryUpdate(self)
-    if self.bar == 11 or self.bar == 12 then return end
+    if self.kind ~= "action" then return end
     local sid = self.id
 
     -- update consumables
-    if IsConsumableAction(sid) then
-      self.count:SetText(GetActionCount(sid))
+    if C_ActionBar.IsConsumableAction(sid) then
+      self.count:SetText(C_ActionBar.GetActionUseCount(sid))
     elseif IsReagentAction and IsReagentAction(sid) then
       self.count:SetText(GetReagentCount(sid))
     else
@@ -378,7 +382,7 @@ pfUI:RegisterModule("actionbar", function ()
     end
 
     -- equipped item
-    self.equipped:SetShown(IsEquippedAction(sid) and C.bars.showequipped == "1")
+    self.equipped:SetShown(C_ActionBar.IsEquippedAction(sid) and C.bars.showequipped == "1")
   end
 
   -- the keybind text, which an empty hidden button hides as well. The binding
@@ -440,7 +444,7 @@ pfUI:RegisterModule("actionbar", function ()
   local castable, autocast, token
   local grid, sid, active, texture, _
   local function ButtonSlotUpdate(self)
-    sid = self.id -- 1 to 120
+    sid = self.id -- 1 to 360
 
     -- reset shared variables
     castable, autocast, token = nil, nil, nil
@@ -448,18 +452,18 @@ pfUI:RegisterModule("actionbar", function ()
     -- set the own ID for compatibility to some vanilla addons
     self:SetID(sid)
 
-    grid = self.bar == 12 and showgrid_pet or showgrid
+    grid = self.kind == "pet" and showgrid_pet or showgrid
 
-    if self.bar == 11 then
+    if self.kind == "stance" then
       -- stance button
       texture, _, active = GetShapeshiftFormInfo(sid)
-    elseif self.bar == 12 then
+    elseif self.kind == "pet" then
       -- pet button
       _, _, texture, token, active, castable, autocast = GetPetActionInfo(sid)
       texture = token and _G[texture] or texture
     else
-      active = IsCurrentAction(sid) or IsAutoRepeatAction(sid)
-      texture = GetActionTexture(sid)
+      active = C_ActionBar.IsCurrentAction(sid) or C_ActionBar.IsAutoRepeatAction(sid)
+      texture = C_ActionBar.GetActionTexture(sid)
     end
 
     if not self.showempty and self.backdrop and not texture and grid == 0 then
@@ -472,10 +476,10 @@ pfUI:RegisterModule("actionbar", function ()
 
     ButtonInventoryUpdate(self)
 
-    if self.bar ~= 11 and self.bar ~= 12 then
+    if self.kind == "action" then
       -- update macro text
-      if C.bars["bar"..self.bar] and C.bars["bar"..self.bar].showmacro == "1" then
-        self.macro:SetText(GetActionText(sid))
+      if self.config.showmacro == "1" then
+        self.macro:SetText(C_ActionBar.GetActionText(sid))
       else
         self.macro:SetText("")
       end
@@ -490,7 +494,7 @@ pfUI:RegisterModule("actionbar", function ()
     end
 
     -- handle pet bar quirks
-    if self.bar == 12 then
+    if self.kind == "pet" then
       -- desaturate disabled petbar
       self.icon:SetDesaturated(not GetPetActionsUsable())
 
@@ -512,15 +516,15 @@ pfUI:RegisterModule("actionbar", function ()
   local sid, usable, oom, _
   local function ButtonUsableUpdate(self)
     self = self or this
-    sid = self.id -- 1 to 120
+    sid = self.id -- 1 to 360
 
-    if self.bar == 11 then
+    if self.kind == "stance" then
       _, _, _, usable = GetShapeshiftFormInfo(sid)
       oom = nil
-    elseif self.bar == 12 then
+    elseif self.kind == "pet" then
       usable, oom = true, nil
     else
-      usable, oom = IsUsableAction(sid)
+      usable, oom = C_ActionBar.IsUsableAction(sid)
     end
 
     -- update usable [out-of-range = 1, oom = 2, not-usable = 3, default = 0]
@@ -552,7 +556,7 @@ pfUI:RegisterModule("actionbar", function ()
   -- own enable, as the client counts them per slot. An enable fires the
   -- event with the current state, so a new slot starts in range until then.
   local function ButtonRangeWatch(button)
-    local slot = C.bars.glowrange == "1" and button.bar <= 10 and button:IsVisible() and button.id or nil
+    local slot = C.bars.glowrange == "1" and button.kind == "action" and button:IsVisible() and button.id or nil
     if slot == button.rangeslot then return end
 
     if button.rangeslot then C_ActionBar.EnableActionRangeCheck(button.rangeslot, false) end
@@ -563,15 +567,16 @@ pfUI:RegisterModule("actionbar", function ()
 
   local start, duration, enable
   local function ButtonCooldownUpdate(button)
-    if button.bar == 11 then
+    if button.kind == "stance" then
       start, duration, enable = GetShapeshiftFormCooldown(button.id)
-    elseif button.bar == 12 then
+    elseif button.kind == "pet" then
       start, duration, enable = GetPetActionCooldown(button.id)
     else
-      start, duration, enable = GetActionCooldown(button.id)
+      local info = C_ActionBar.GetActionCooldown(button.id)
+      start, duration, enable = info.startTime, info.duration, info.isEnabled and 1 or 0
     end
 
-    -- Nil-protect: GetActionCooldown can return nil during macro parsing/indexing
+    -- Nil-protect: the stance and pet cooldowns can return nil
     if not start or not duration then return end
     enable = enable or 1
 
@@ -584,12 +589,12 @@ pfUI:RegisterModule("actionbar", function ()
 
   local _, active
   local function ButtonIsActiveUpdate(button)
-    if button.bar == 11 then
+    if button.kind == "stance" then
       _, _, active = GetShapeshiftFormInfo(button.id)
-    elseif button.bar == 12 then
+    elseif button.kind == "pet" then
       _, _, _, _, active = GetPetActionInfo(button.id)
     else
-      active = IsCurrentAction(button.id) or IsAutoRepeatAction(button.id)
+      active = C_ActionBar.IsCurrentAction(button.id) or C_ActionBar.IsAutoRepeatAction(button.id)
     end
 
     ButtonActiveUpdate(button, active)
@@ -631,6 +636,10 @@ pfUI:RegisterModule("actionbar", function ()
     if button:IsVisible() then pfUI.bars.ButtonFullUpdate(button) end
   end
 
+  -- the bar frames the passes walk: bars[1] to bars[12], then the groups
+  -- other modules register
+  local passbars = {}
+
   local function Flush()
     scheduled = nil
 
@@ -639,8 +648,7 @@ pfUI:RegisterModule("actionbar", function ()
     table.wipe(passcache)
 
     if inventory or cooldown or state then
-      for i = 1, 12 do
-        local bar = bars[i]
+      for _, bar in ipairs(passbars) do
         if bar:IsVisible() then
           for j = 1, bar.count do
             local button = bar[j]
@@ -662,7 +670,9 @@ pfUI:RegisterModule("actionbar", function ()
     -- the keybinds of hidden buttons as well, as they don't catch up on them
     if bindings then
       for _, button in pairs(buttoncache) do
-        button.binding = GetKeybindText(button.bindcommand)
+        -- a gamepad bar button shows the glyph of the pad button it is on
+        button.binding = button.padkey and GetBindingText(button.padkey, "KEY_", 1)
+          or GetKeybindText(button.bindcommand)
         ButtonKeybindUpdate(button)
       end
     end
@@ -990,9 +1000,13 @@ pfUI:RegisterModule("actionbar", function ()
     pfUI.events:RegisterFrameEventAndCallback("ACTIONBAR_PAGE_CHANGED", UpdatePage)
   end
 
-  local function CreateActionButton(parent, bar, button)
+  -- Creates the button `name` for `slot`, or sets up again the one that
+  -- exists. `kind` is "action", "stance" or "pet"; `config` holds the bar's
+  -- icon_size, showempty, showmacro, showkeybind and showcount; `bindcommand`
+  -- is the binding whose key the button shows.
+  local function CreateButton(parent, name, slot, kind, config, bindcommand)
     -- load config
-    local size = C.bars["bar"..bar].icon_size
+    local size = config.icon_size
     local font = pfUI.media[C.bars.font]
     local font_offset = tonumber(C.bars.font_offset)
 
@@ -1005,19 +1019,18 @@ pfUI:RegisterModule("actionbar", function ()
     local bind_size = tonumber(C.bars.bind_size)
     local bind_color = { GetStringColor(C.bars.bind_color) }
 
-    local showempty = C.bars["bar"..bar].showempty
-    local showmacro = C.bars["bar"..bar].showmacro
-    local showkybind = C.bars["bar"..bar].showkeybind
-    local showcount = C.bars["bar"..bar].showcount
+    local showempty = config.showempty
+    local showmacro = config.showmacro
+    local showkybind = config.showkeybind
+    local showcount = config.showcount
 
     -- sanitize font sizes
     if macro_size == 0 then macro_size = 1 end
     if count_size == 0 then macro_size = 1 end
     if bind_size == 0 then macro_size = 1 end
 
-    local button_name = "pfActionBar" .. barnames[bar] .. "Button" .. button
+    local button_name = name
 
-    local id = (bar-1)*12+button
     local exists = _G[button_name] and true or nil
     local f = _G[button_name] or CreateFrame("Button", button_name, parent)
 
@@ -1027,7 +1040,7 @@ pfUI:RegisterModule("actionbar", function ()
       if not f.HookScript then f.HookScript = HookScript end
       f:SetScript("OnClick", ButtonClick)
 
-      if bar ~= 11 then
+      if kind ~= "stance" then
         f:RegisterForDrag("LeftButton", "RightButton")
         f:SetScript("OnDragStart", ButtonDrag)
         f:SetScript("OnReceiveDrag", ButtonDragStop)
@@ -1037,15 +1050,15 @@ pfUI:RegisterModule("actionbar", function ()
       f:SetScript("OnEnter", ButtonEnter)
       f:SetScript("OnLeave", ButtonLeave)
 
-      -- add click animation handler
-      f:HookScript("OnClick", ButtonAnimate)
-      f.id = id
+      f.kind = kind
+      f.config = config
+      f.id = slot
 
       -- set a static slot
-      f.slot = id
+      f.slot = slot
 
       -- the binding command of the button, fixed on the paged main bar too
-      f.bindcommand = (bar == 1 and "ACTIONBUTTON" or buttontypes[bar]) .. button
+      f.bindcommand = bindcommand
 
       -- cooldown
       f.cd = CreateCooldown(f, "spell", C.bars, "timers", f:GetName() .. "Cooldown")
@@ -1064,12 +1077,12 @@ pfUI:RegisterModule("actionbar", function ()
       f.animation.tex:SetTexCoord(.08, .92, .08, .92)
       f.animation.tex:SetAllPoints()
 
-      if bar ~= 11 and bar ~= 12 then
+      if kind == "action" then
         -- equipped item
         f.equipped = f:CreateTexture(nil, "BORDER")
         f.equipped:SetAllPoints()
         f.equipped:Hide()
-      elseif bar == 12 then
+      elseif kind == "pet" then
         f.autocast = CreateFrame("Model", nil, f)
         f.autocast:SetAllPoints()
         f.autocast:SetModel("Interface\\Buttons\\UI-AutoCastButton.mdx")
@@ -1107,7 +1120,7 @@ pfUI:RegisterModule("actionbar", function ()
       f.active:Hide()
 
       -- proc glow
-      if bar ~= 11 and bar ~= 12 then
+      if kind == "action" then
         f.proc = CreateFrame("Frame", nil, f)
         f.proc:SetBackdrop(backdrop_highlight)
         f.proc:SetBackdropBorderColor(1,.8,.2,1)
@@ -1124,7 +1137,7 @@ pfUI:RegisterModule("actionbar", function ()
       end
 
       -- add to buttoncache
-      buttoncache[id] = f
+      buttoncache[slot] = f
     end
 
     -- set keydown option
@@ -1135,8 +1148,8 @@ pfUI:RegisterModule("actionbar", function ()
     end
 
     -- pet autocast
-    if bar == 12 then
-      f.autocast:SetScale(C.bars["bar"..bar].icon_size / 25)
+    if kind == "pet" then
+      f.autocast:SetScale(config.icon_size / 25)
       f.autocast:SetAlpha(.10)
     end
 
@@ -1191,6 +1204,7 @@ pfUI:RegisterModule("actionbar", function ()
     -- load config
     local buttonbasename = "pfActionBar" .. barnames[i] .. "Button"
     local enable = C.bars["bar"..i].enable
+    if i <= 10 and gamepadstyle then enable = "0" end
     local size = C.bars["bar"..i].icon_size
     local spacing = C.bars["bar"..i].spacing
     local background = C.bars["bar"..i].background
@@ -1249,6 +1263,7 @@ pfUI:RegisterModule("actionbar", function ()
     if init then
       bars[i]:SetScript("OnShow", BarShowHide)
       if i <= 10 then bars[i]:SetScript("OnHide", BarShowHide) end
+      table.insert(passbars, bars[i])
     end
 
     -- apply visible settings
@@ -1307,9 +1322,10 @@ pfUI:RegisterModule("actionbar", function ()
 
     -- create action buttons
     local maxbuttons = (i == 11 or i == 12) and 10 or 12
+    local kind = i == 11 and "stance" or i == 12 and "pet" or "action"
     for j=1,maxbuttons do
-      bars[i][j] = CreateActionButton(bars[i], i, j)
-      bars[i][j].bar = i
+      bars[i][j] = CreateButton(bars[i], buttonbasename .. j, (i-1)*12+j, kind, C.bars["bar"..i],
+        (i == 1 and "ACTIONBUTTON" or buttontypes[i]) .. j)
 
       BarButtonAnchor(bars[i][j], buttonbasename, j, buttons, formfactor, size, border, spacing, uneven, fillmode)
       bars[i][j]:ClearAllPoints()
@@ -1406,7 +1422,7 @@ pfUI:RegisterModule("actionbar", function ()
         CreateBackdrop(bars[1].mergedBackdrop)
 
         local _, anchor, _ = bars[6]:GetPoint()
-        if anchor == bars[1] and C.bars.bar1.enable == "1"
+        if anchor == bars[1] and not gamepadstyle and C.bars.bar1.enable == "1"
           and C.bars.bar1.enable == "1" and C.bars.bar6.enable == "1"
           and C.bars.bar1.background == "1" and C.bars.bar6.background == "1"
           and C.bars.bar1.autohide == "0" and C.bars.bar6.autohide == "0"
@@ -1445,6 +1461,14 @@ pfUI:RegisterModule("actionbar", function ()
   pfUI.bars.QueueSlot = QueueSlot
   pfUI.bars.buttons = buttoncache
   pfUI.bars.ButtonFullUpdate = ButtonFullUpdate
+  pfUI.bars.CreateButton = CreateButton
+  pfUI.bars.Press = Press
+
+  -- a frame whose array part holds `count` shown buttons, which the passes
+  -- over the visible buttons then cover as they cover bars[1] to bars[12]
+  pfUI.bars.RegisterGroup = function(self, frame)
+    table.insert(passbars, frame)
+  end
 
   pfUI.bars.UpdateGrid = function(self, state, typ)
     if not typ then
@@ -1541,7 +1565,7 @@ pfUI:RegisterModule("actionbar", function ()
     -- macro-body parse / item-effect lookup that we don't bother with).
     local function UpdateSlot(slot)
       local newID = nil
-      if HasAction(slot) then
+      if C_ActionBar.HasAction(slot) then
         local kind, spellID = GetActionInfo(slot)
         if kind == "spell" and spellID then
           local reagents = C_Spell.GetSpellReagents(spellID)
@@ -1580,7 +1604,7 @@ pfUI:RegisterModule("actionbar", function ()
         if arg1 and arg1 > 0 then
           UpdateSlot(arg1)
         else
-          for slot = 1, 120 do UpdateSlot(slot) end
+          for slot = 1, 360 do UpdateSlot(slot) end
         end
       elseif event == "BAG_UPDATE_DELAYED" then
         -- inventory changed: refresh the counts we already track
@@ -1588,7 +1612,7 @@ pfUI:RegisterModule("actionbar", function ()
       else
         -- PLAYER_ENTERING_WORLD: seed the full reagent map (UpdateSlot seeds
         -- each new reagent's count; a BAG_UPDATE_DELAYED follows during login)
-        for slot = 1, 120 do UpdateSlot(slot) end
+        for slot = 1, 360 do UpdateSlot(slot) end
       end
     end)
 
