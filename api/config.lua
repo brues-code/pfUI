@@ -695,6 +695,15 @@ function pfUI:LoadConfig()
     end
   end
 
+  pfUI:UpdateConfig("bars",       "gamepad",     "icon_size",        "32")
+  pfUI:UpdateConfig("bars",       "gamepad",     "spacing",          "2")
+  pfUI:UpdateConfig("bars",       "gamepad",     "setgap",           "24")
+  pfUI:UpdateConfig("bars",       "gamepad",     "dimalpha",         "0.5")
+  pfUI:UpdateConfig("bars",       "gamepad",     "showempty",        "1")
+  pfUI:UpdateConfig("bars",       "gamepad",     "showmacro",        "1")
+  pfUI:UpdateConfig("bars",       "gamepad",     "showkeybind",      "1")
+  pfUI:UpdateConfig("bars",       "gamepad",     "showcount",        "1")
+
   pfUI:UpdateConfig("bars",       nil,           "keydown",          "0")
   pfUI:UpdateConfig("bars",       nil,           "altself",          "0")
   pfUI:UpdateConfig("bars",       nil,           "rightself",        "0")
