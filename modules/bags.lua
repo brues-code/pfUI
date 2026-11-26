@@ -263,6 +263,10 @@ pfUI:RegisterModule("bags", function ()
       -- layout follows the bags it holds when it opens
       frame:SetScript("OnShow", function()
         frame.opened = true
+        -- a bag that opens hands the gamepad the cursor, as ToggleBag does
+        if CanAutoSetGamePadCursorControl(true) then
+          SetGamePadCursorControl(true)
+        end
         if C.appearance.bags.hidechat == "1" and chat and chat:IsVisible() then
           frame.chatWasOpen = true
           chat:Hide()

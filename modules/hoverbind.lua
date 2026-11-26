@@ -50,6 +50,11 @@ pfUI:RegisterModule("hoverbind", function ()
 
     pfUI.hoverbind:RegisterActionButtons()
 
+    -- the gamepad needs the cursor to point at the buttons
+    if CanAutoSetGamePadCursorControl(true) then
+      SetGamePadCursorControl(true)
+    end
+
     pfUI.gui:Hide()
     pfUI.hoverbind.edit:Show()
     pfUI.hoverbind:ShowHoverbindFrames()
@@ -85,56 +90,62 @@ pfUI:RegisterModule("hoverbind", function ()
       (IsShiftKeyDown() and modifiers.SHIFT or ""))
   end
 
-  local function GetHoverbindHandler(map)
-    return function()
-      if modifiers[arg1] then return end -- ignore single modifier keyup
+  -- binds `input` (a key, a mapped mouse input or a gamepad button) with the
+  -- held modifiers to the hovered button
+  local function HoverBind(input, map)
+    if modifiers[input] then return end -- ignore single modifier keyup
 
-      local prefix = pfUI.hoverbind:GetPrefix()
+    local prefix = pfUI.hoverbind:GetPrefix()
 
-      -- Don't allow binding certain buttons without modifiers
-      if not prefix or prefix == "" then
-        for _, blockedKey in ipairs(blockedKeys) do
-          if arg1 == blockedKey then return end
-        end
+    -- Don't allow binding certain buttons without modifiers
+    if not prefix or prefix == "" then
+      for _, blockedKey in ipairs(blockedKeys) do
+        if input == blockedKey then return end
       end
+    end
 
-      local frame = GetMouseFocus()
-      local binding = frame and frame.button and frame.button.bindcommand
-      if arg1 == "ESCAPE" and not binding then pfUI.hoverbind:Hide() return end
-      if binding then
-        if arg1 == "ESCAPE" then
-          -- Remove all existing bindings
-          local keys = { GetBindingKey(binding) }
-          for _, key in ipairs(keys) do
-            SetBinding(key)
+    local frame = GetMouseFocus()
+    local binding = frame and frame.button and frame.button.bindcommand
+    if input == "ESCAPE" and not binding then pfUI.hoverbind:Hide() return end
+    if binding then
+      if input == "ESCAPE" then
+        -- Remove all existing bindings
+        local keys = { GetBindingKey(binding) }
+        for _, key in ipairs(keys) do
+          SetBinding(key)
+        end
+        if keys[1] then
+          SaveBindings(GetCurrentBindingSet())
+        end
+      else
+        -- Create new binding
+        local key = prefix .. (map and map[input] or input)
+        local previous = GetBindingAction(key)
+        if (SetBinding(key, binding)) then
+          SaveBindings(GetCurrentBindingSet())
+
+          if previous and previous ~= "" and previous ~= binding then
+            DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. key .. "|r " .. T["was unbound from"] .. " " .. BindingName(previous))
           end
-          if keys[1] then
-            SaveBindings(GetCurrentBindingSet())
-          end
-        else
-          -- Create new binding
-          local key = prefix .. (map and map[arg1] or arg1)
-          local previous = GetBindingAction(key)
-          if (SetBinding(key, binding)) then
-            SaveBindings(GetCurrentBindingSet())
 
-            if previous and previous ~= "" and previous ~= binding then
-              DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. key .. "|r " .. T["was unbound from"] .. " " .. BindingName(previous))
-            end
-
-            local active = GetBindingAction(key, true)
-            if active ~= binding then
-              DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. key .. "|r " .. T["is currently overridden by"] .. " " .. BindingName(active))
-            end
+          local active = GetBindingAction(key, true)
+          if active ~= binding then
+            DEFAULT_CHAT_FRAME:AddMessage("|cff33ffcc" .. key .. "|r " .. T["is currently overridden by"] .. " " .. BindingName(active))
           end
         end
       end
     end
   end
 
-  local keyHandler = GetHoverbindHandler()
-  local mouseHandler = GetHoverbindHandler(mousebuttonmap)
-  local wheelHandler = GetHoverbindHandler(mousewheelmap)
+  local function keyHandler() HoverBind(arg1) end
+  local function mouseHandler() HoverBind(arg1, mousebuttonmap) end
+  local function wheelHandler() HoverBind(arg1, mousewheelmap) end
+
+  -- a gamepad button goes to the topmost frame that takes buttons, not to
+  -- the hovered one, so the keybind frame takes them all for the hovered button
+  pfUI.hoverbind:SetScript("OnGamePadButtonDown", function(_, button)
+    HoverBind(button)
+  end)
 
   -- Run the button's own enter/leave scripts for its highlight and tooltip,
   -- as the hoverbind frame swallows the mouse events of the button.
