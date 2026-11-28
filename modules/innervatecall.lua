@@ -38,7 +38,7 @@ pfUI:RegisterModule("innervatecall", function ()
     if not cd or cd.duration <= GCD_DURATION then return end
 
     pending = false
-    C_Timer.After(cd.startTime + cd.duration - GetTime(), function()
+    C_Timer.After(math.max(0, cd.startTime + cd.duration - GetTime()), function()
       local ch = GetAnnounceChannel()
       if ch then
         SendChatMessage(T[">> Innervate is ready <<"], ch)

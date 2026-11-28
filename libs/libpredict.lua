@@ -41,7 +41,7 @@ local RES_OFFER_TIMEOUT = 60 -- the target's resurrect popup declines itself aft
 local function HealsChanged(target, expiry)
   pfUI.events:TriggerEvent("libpredict:heals", target)
   if expiry then
-    C_Timer.After(expiry - GetTime(), function()
+    C_Timer.After(math.max(0, expiry - GetTime()), function()
       pfUI.events:TriggerEvent("libpredict:heals", target)
     end)
   end
