@@ -34,6 +34,25 @@ local healGuidToName = {} -- [casterGuid] = casterName, for interrupted-cast cle
 local sentTargets = {}    -- [castGUID] = target name of an own cast, from UNIT_SPELLCAST_SENT
 local resOffers = {}      -- [guid] = expiry of a landed resurrection the target has yet to accept
 local RES_OFFER_TIMEOUT = 60 -- the target's resurrect popup declines itself after 60s
+local castKeys = {}       -- [casterGuid][spellName] = heal key of the caster's latest cast of that spell
+
+-- A heal's cache key: spell name plus rank. Turtle's Flash of Light lands as
+-- a triggered, rankless heal (19993) whatever rank went out, so a rankless
+-- heal takes the key of the caster's latest cast of the same spell.
+local function HealKey(spellId)
+  return C_Spell.GetSpellName(spellId) .. (C_Spell.GetSpellSubtext(spellId) or "")
+end
+
+local function RememberCast(casterGuid, spellId)
+  castKeys[casterGuid] = castKeys[casterGuid] or {}
+  castKeys[casterGuid][C_Spell.GetSpellName(spellId)] = HealKey(spellId)
+end
+
+local function LandedHealKey(casterGuid, spellId, spellName)
+  local rank = C_Spell.GetSpellSubtext(spellId)
+  if rank and rank ~= "" then return spellName .. rank end
+  return castKeys[casterGuid] and castKeys[casterGuid][spellName] or spellName
+end
 
 -- Tell the listeners of "libpredict:heals" that the heals on `target` (a
 -- name) changed, and again at `expiry`, when a heal that is never stopped
@@ -167,7 +186,8 @@ local function OnOwnCastStart(spellId, castGUID)
     return
   end
 
-  local key = spellName .. (C_Spell.GetSpellSubtext(spellId) or "")
+  RememberCast(UnitGUID("player"), spellId)
+  local key = HealKey(spellId)
   if cache[key] then
     local amount   = cache[key][1]
     local casttime = castTime
@@ -236,6 +256,7 @@ local function OnOtherCastStart(unit, spellId)
   local casterGuid = UnitGUID(unit)
   local casterName = resolveNameFromGuid(casterGuid)
   if not casterName then return end
+  RememberCast(casterGuid, spellId)
 
   -- A self-cast carries no unit target; the server then heals the caster
   local targetName = UnitSpellTargetName(unit) or casterName
@@ -245,8 +266,7 @@ local function OnOtherCastStart(unit, spellId)
   if not startMs then return end
   local castTime = endMs - startMs
 
-  local rankStr = C_Spell.GetSpellSubtext(spellId) or ""
-  local spellKey = spellName .. (rankStr or "")
+  local spellKey = HealKey(spellId)
 
   local amount = foreignCache[casterName] and foreignCache[casterName][spellKey]
   if not amount then return end  -- no data yet, skip until we have a real value
@@ -754,14 +774,14 @@ local function OnHeal()
   if not spellName or not amount or amount <= 0 then return end
 
   if IsPlayerGuid(arg4) then
-    UpdateCache(spellName .. (C_Spell.GetSpellSubtext(spellId) or ""), amount, isCrit)
+    UpdateCache(LandedHealKey(arg4, spellId, spellName), amount, isCrit)
     return
   end
 
   local casterName = resolveNameFromGuid(arg4)
   if not casterName then return end
 
-  local spellKey = spellName .. (C_Spell.GetSpellSubtext(spellId) or "")
+  local spellKey = LandedHealKey(arg4, spellId, spellName)
 
   foreignCache[casterName] = foreignCache[casterName] or {}
   local existing = foreignCache[casterName][spellKey]
