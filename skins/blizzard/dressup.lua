@@ -79,7 +79,7 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
   local function SlotOnEnter()
     GameTooltip:SetOwner(this, this.anchor)
     if this.itemID then
-      GameTooltip:SetHyperlink("item:" .. this.itemID)
+      GameTooltip:SetItemByID(this.itemID)
       GameTooltip:AddLine(T["Click to undress"], 1, 1, 1)
     else
       GameTooltip:SetText(this.label)
