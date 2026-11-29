@@ -89,6 +89,13 @@ pfUI.client = INTERFACE_VERSION
 setmetatable(pfUI.env, {__index = getfenv(0)})
 pfUI.env._G = getfenv(0)
 
+-- API calls that return a mixin table (GetItemTransmogInfo, C_UIColor.GetColors,
+-- ...) read the mixin raw from the calling function's environment, as retail
+-- does, so the pfUI environment holds the mixins they build
+for _, name in ipairs({ "ColorMixin", "ItemLocationMixin", "ItemTransmogInfoMixin", "Vector2DMixin", "Vector3DMixin" }) do
+  pfUI.env[name] = _G[name]
+end
+
 -- every pfUI.api entry is also a global of the pfUI environment
 pfUI.api = setmetatable({}, {__newindex = function(api, key, value)
   rawset(api, key, value)

@@ -55,10 +55,35 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
 
   local function SlotOnEnter()
     GameTooltip:SetOwner(this, this.anchor)
-    GameTooltip:SetText(this.label)
-    GameTooltip:AddLine(T["Click to undress"], 1, 1, 1)
+    if this.itemID then
+      GameTooltip:SetHyperlink("item:" .. this.itemID)
+      GameTooltip:AddLine(T["Click to undress"], 1, 1, 1)
+    else
+      GameTooltip:SetText(this.label)
+    end
     GameTooltip:Show()
   end
+
+  -- each button shows the item the model wears in its slot, or the empty slot
+  local function UpdateSlots()
+    for _, button in ipairs(slots) do
+      local info = DressUpModel:GetItemTransmogInfo(button:GetID())
+      local itemID = info and info.appearanceID ~= Constants.Transmog.NoTransmogID and info.appearanceID or nil
+      button.itemID = itemID
+      button.icon:SetTexture(itemID and GetItemIcon(itemID) or button.emptyTexture)
+    end
+  end
+
+  -- one call can fire OnDressModel once per slot change; update once per frame
+  local updatePending
+  DressUpModel:HookScript("OnDressModel", function()
+    if updatePending then return end
+    updatePending = true
+    RunNextFrame(function()
+      updatePending = nil
+      UpdateSlots()
+    end)
+  end)
 
   for _, column in ipairs(columns) do
     for row, slot in ipairs(column.slots) do
@@ -69,6 +94,7 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
       button:SetPoint(column.point, DressUpFrame.backdrop, column.point, column.x, -50 - (row - 1) * 30)
       button:SetFrameLevel(DressUpModel:GetFrameLevel() + 1)
       button.anchor, button.label = column.anchor, _G[slotName:upper()]
+      button.emptyTexture = texture
 
       button.icon = button:CreateTexture(nil, "ARTWORK")
       button.icon:SetTexture(texture)
