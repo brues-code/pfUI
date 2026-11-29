@@ -48,8 +48,31 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
 
   local slots = {}
 
+  local hands = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
+
+  -- puts back what the player wears in the slot; a hidden helm or cloak stays off
+  local function ResetSlot(slot)
+    local link = GetInventoryItemLink("player", slot)
+    local hidden = (slot == 1 and not ShowingHelm()) or (slot == 15 and not ShowingCloak())
+    if link and not hidden then
+      DressUpModel:TryOn(link, hands[slot])
+    else
+      DressUpModel:UndressSlot(slot)
+    end
+  end
+
   local function SlotOnClick()
-    DressUpModel:UndressSlot(this:GetID())
+    if IsShiftKeyDown() then
+      if this.link and ChatFrameEditBox:IsVisible() then
+        ChatFrameEditBox:Insert(this.link)
+      end
+      return
+    end
+    if arg1 == "RightButton" then
+      ResetSlot(this:GetID())
+    else
+      DressUpModel:UndressSlot(this:GetID())
+    end
     PlaySound("gsTitleOptionOK")
   end
 
@@ -61,6 +84,7 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
     else
       GameTooltip:SetText(this.label)
     end
+    GameTooltip:AddLine(T["Right-click to reset"], 1, 1, 1)
     GameTooltip:Show()
   end
 
@@ -69,8 +93,20 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
     for _, button in ipairs(slots) do
       local info = DressUpModel:GetItemTransmogInfo(button:GetID())
       local itemID = info and info.appearanceID ~= Constants.Transmog.NoTransmogID and info.appearanceID or nil
-      button.itemID = itemID
+      local _, link, quality
+      if itemID then _, link, quality = C_Item.GetItemInfo(itemID) end
+      button.itemID, button.link = itemID, link
       button.icon:SetTexture(itemID and GetItemIcon(itemID) or button.emptyTexture)
+      -- SetHighlight puts the rr/rg/rb/ra border back on leave
+      if quality and quality > 0 then
+        button.rr, button.rg, button.rb = GetItemQualityColor(quality)
+        button.ra = 1
+      else
+        button.rr, button.rg, button.rb, button.ra = GetStringColor(C.appearance.border.color)
+      end
+      if GetMouseFocus() ~= button then
+        button.backdrop:SetBackdropBorderColor(button.rr, button.rg, button.rb, button.ra)
+      end
     end
   end
 
@@ -102,6 +138,7 @@ pfUI:RegisterSkin("Dress Up Frame", function ()
       SetAllPointsOffset(button.backdrop, button, 0)
       HandleIcon(button.backdrop, button.icon)
 
+      button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       button:SetScript("OnClick", SlotOnClick)
       button:SetScript("OnEnter", SlotOnEnter)
       button:SetScript("OnLeave", GameTooltip_Hide)
