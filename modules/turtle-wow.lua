@@ -235,15 +235,9 @@ pfUI:RegisterModule("turtle-wow", function ()
   -- SPELL_QUEUE_EVENT so hunters see a tickdown matching the swing wait.
   -- castbar.lua reads pfUI.synthetic_casts[unit] as a fallback when
   -- C_Spell.UnitCastingInfo returns nil.
-  pfUI_locale["enUS"]["customcast"]["TRUESHOT"] = "Steady Shot"
-  if pfUI_locale["zhCN"] then -- loaded on zhCN clients only
-    pfUI_locale["zhCN"]["customcast"]["TRUESHOT"] = "稳固射击"
-  end
   pfUI.synthetic_casts = pfUI.synthetic_casts or {}
 
-  local steadyShotName = L["customcast"]["TRUESHOT"]
-  local STEADY_SHOT_ICON = "Interface\\Icons\\Ability_hunter_steadyshot"
-  local STEADY_SHOT_DURATION_MS = 1400  -- not haste-scaled; close enough for the visual cue
+  local steadyShotName, STEADY_SHOT_ICON = C_Spell.GetSpellName(3035), C_Spell.GetSpellTexture(3035)
   local ON_SWING_QUEUED, ON_SWING_QUEUE_POPPED = 0, 1
 
   pfUI.events:RegisterFrameEventAndCallback("SPELL_QUEUE_EVENT", function(_, eventCode, spellId)
@@ -255,7 +249,7 @@ pfUI:RegisterModule("turtle-wow", function ()
         name    = steadyShotName,
         icon    = STEADY_SHOT_ICON,
         startMs = now,
-        endMs   = now + STEADY_SHOT_DURATION_MS,
+        endMs   = now + C_Spell.GetSpellInfo(spellId).castTime,
         spellID = spellId,
       }
     else
