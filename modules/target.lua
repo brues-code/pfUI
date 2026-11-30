@@ -63,11 +63,15 @@ pfUI:RegisterModule("target", function ()
   -- range band, shown on the target frame or in a movable frame of its own.
   local function GetTargetDistance()
     if UnitCombatReach then
+      -- a group member out of view has a last-known position (z = 0) but
+      -- no reach, as the client holds no unit for it: no usable distance
+      local reach = UnitCombatReach("target")
+      if not reach then return end
       local px, py, pz = C_PlayerInfo.UnitPosition("player")
       local tx, ty, tz = C_PlayerInfo.UnitPosition("target")
       if not px or not tx then return end
       local center = math.sqrt((px - tx) ^ 2 + (py - ty) ^ 2 + (pz - tz) ^ 2)
-      return math.max(0, center - UnitCombatReach("player") - UnitCombatReach("target"))
+      return math.max(0, center - UnitCombatReach("player") - reach)
     end
 
     local success, distance = pcall(UnitXP, "distanceBetween", "player", "target")
