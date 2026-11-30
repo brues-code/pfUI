@@ -237,7 +237,7 @@ pfUI:RegisterModule("turtle-wow", function ()
   -- C_Spell.UnitCastingInfo returns nil.
   pfUI.synthetic_casts = pfUI.synthetic_casts or {}
 
-  local steadyShotName, STEADY_SHOT_ICON = C_Spell.GetSpellName(3035), C_Spell.GetSpellTexture(3035)
+  local steadyShotName = C_Spell.GetSpellName(3035)
   local ON_SWING_QUEUED, ON_SWING_QUEUE_POPPED = 0, 1
 
   pfUI.events:RegisterFrameEventAndCallback("SPELL_QUEUE_EVENT", function(_, eventCode, spellId)
@@ -247,7 +247,7 @@ pfUI:RegisterModule("turtle-wow", function ()
       local now = GetTime() * 1000
       pfUI.synthetic_casts["player"] = {
         name    = steadyShotName,
-        icon    = STEADY_SHOT_ICON,
+        icon    = C_Spell.GetSpellTexture(spellId),
         startMs = now,
         endMs   = now + C_Spell.GetSpellInfo(spellId).castTime,
         spellID = spellId,
