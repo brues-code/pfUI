@@ -31,7 +31,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- regions are blanked at creation and never read again: a bound plate reads
   -- its unit through its "nameplateN" token, which ClassicAPI feeds every unit
   -- event (UNIT_HEALTH, UNIT_FLAGS, UNIT_TARGET, UNIT_AURA_DELTA, the casts,
-  -- ...), each registered on the plate's own frame against that token. There
+  -- ...), heard by one frame for every token and routed to its plate. There
   -- is no per-tick loop over the plates and no periodic refresh: the only
   -- OnUpdate is `driver`, shown while a castbar sweeps or the target zoom
   -- animates and hidden the moment both sets run dry.
@@ -537,23 +537,22 @@ pfUI:RegisterModule("nameplates", function ()
     return renamed, relayout
   end
 
-  -- Returns true when the layout has to follow: the guild line moved, or a
-  -- totem swapped in place kept its unit while its name and drop spell changed.
   local function ReadName(plate)
     local unit = plate.unit
     local guild = cfg.showguildname and (plate.player and GetGuildInfo(unit) or UnitSubName(unit)) or nil
-    local renamed, relayout = ApplyName(plate, UnitName(unit), guild)
+    return ApplyName(plate, UnitName(unit), guild)
+  end
+
+  -- UNIT_NAME_UPDATE. The layout follows when the guild line moved, or a
+  -- totem swapped in place kept its unit while its name and drop spell changed.
+  local function UpdateName(plate)
+    local renamed, relayout = ReadName(plate)
     if renamed then
       -- a player too high to show a level is looked up by name
       UpdateLevel(plate)
       if plate.creatureType == 11 then relayout = true end
     end
-    return relayout
-  end
-
-  -- UNIT_NAME_UPDATE
-  local function UpdateName(plate)
-    if ReadName(plate) then UpdateLayout(plate) end
+    if relayout then UpdateLayout(plate) end
   end
 
   -- the level, "??" at 0 or below, and the classification's mark
@@ -1045,7 +1044,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- Binding a plate to a unit
   -- ============================================================================
 
-  -- Every unit event the plate listens to, on its own frame against its token.
+  -- Every unit event a plate listens to.
   local PLATE_EVENTS = {
     "UNIT_HEALTH", "UNIT_MAXHEALTH",
     "UNIT_AURA_DELTA",
@@ -1074,17 +1073,38 @@ pfUI:RegisterModule("nameplates", function ()
     UNIT_SPELLCAST_CHANNEL_STOP = OnCastStop,
   }
 
-  local function OnPlateEvent()
-    local handler = plateEvents[event]
-    if handler then handler(this) end
-  end
+  -- One frame hears the plate events for every "nameplateN" token and hands
+  -- each to the plate bound to arg1. The registration is made once and only
+  -- grows, a step of slots at a time, when a bind takes a slot past it:
+  -- registering per bind cost more than the rest of the bind together.
+  local plateEventFrame = CreateFrame("Frame")
+  local SLOT_STEP = 20
+  local slotTokens = {}   -- "nameplate1" .. "nameplateN", the registered units
 
-  -- State the previous occupant left behind
+  plateEventFrame:SetScript("OnEvent", function()
+    local plate = plateByUnit[arg1]
+    if plate then plateEvents[event](plate) end
+  end)
+
+  local function CoverSlot(slot)
+    local n = table.getn(slotTokens)
+    if slot <= n then return end
+    while n < slot do
+      for i = n + 1, n + SLOT_STEP do slotTokens[i] = "nameplate" .. i end
+      n = n + SLOT_STEP
+    end
+    for i = 1, NUM_PLATE_EVENTS do
+      plateEventFrame:RegisterUnitEvent(PLATE_EVENTS[i], unpack(slotTokens))
+    end
+  end
+  CoverSlot(1)
+
+  -- The facts about the previous occupant. What the frame's widgets show
+  -- (plate.cache, the layout key, the name, guild and totem texts) stays: the
+  -- next unit often looks the same, and StylePlate drops it on a restyle.
   local PER_UNIT = {
-    "layout", "mode", "creatureType", "totemSpell", "totemIcon", "totemShown",
-    "hp", "hpmax", "fullhp", "rawname", "levelnum", "guildtext", "guildshown",
-    "guildmine", "unittype", "class", "player", "friendly", "combatColor",
-    "incombat", "tapped",
+    "creatureType", "totemSpell", "totemIcon", "hp", "hpmax", "fullhp",
+    "unittype", "class", "player", "friendly", "combatColor", "incombat", "tapped",
   }
   local NUM_PER_UNIT = table.getn(PER_UNIT)
 
@@ -1097,6 +1117,8 @@ pfUI:RegisterModule("nameplates", function ()
     ReadUnitType(plate)
     ReadCombatColor(plate)
     ReadName(plate)
+    -- ahead of the health text, which looks a mob up by name and level
+    UpdateLevel(plate)
     ReadHealth(plate)
     UpdateBarColor(plate)
     UpdateBorder(plate)
@@ -1118,9 +1140,6 @@ pfUI:RegisterModule("nameplates", function ()
     if plateByGuid[guid] == plate then plateByGuid[guid] = nil end
     castState[guid] = nil
     threatMemory[guid] = nil
-    -- Drop the subscriptions with the token: this slot is now free and the
-    -- next plate to take it would otherwise feed this frame its events.
-    plate:UnregisterAllEvents()
     HideCast(plate)
     zooming[plate] = nil
     if plate.zoomf and plate.zoomf > 0 then SetZoom(plate, 0) end
@@ -1129,6 +1148,13 @@ pfUI:RegisterModule("nameplates", function ()
     plate.targetToken = nil
     plate.istarget = nil
   end
+
+  -- "nameplateN" -> "nameplateNtarget", built once per slot instead of per bind
+  local targetTokens = setmetatable({}, { __index = function(t, unit)
+    local token = unit .. "target"
+    t[unit] = token
+    return token
+  end })
 
   local function Bind(unit)
     local parent = C_NamePlate.GetNamePlateForUnit(unit)
@@ -1145,21 +1171,15 @@ pfUI:RegisterModule("nameplates", function ()
 
     plate.unit = unit
     plate.guid = guid
-    plate.targetToken = unit .. "target"
+    plate.targetToken = targetTokens[unit]
     plate.istarget = guid == targetGuid
     plateByGuid[guid] = plate
     plateByUnit[unit] = plate
 
-    table.wipe(plate.cache)
     for i = 1, NUM_PER_UNIT do plate[PER_UNIT[i]] = nil end
     for i = 1, table.getn(plate.debuffs) do plate.debuffs[i].cdEffect = nil end
 
-    -- Point this plate's own subscriptions at the token it just took. On a
-    -- recycled frame these replace the previous unit rather than stacking:
-    -- RegisterUnitEvent on an already-filtered registration swaps the units.
-    for i = 1, NUM_PLATE_EVENTS do
-      plate:RegisterUnitEvent(PLATE_EVENTS[i], unit)
-    end
+    CoverSlot(tonumber(strsub(unit, 10)))
 
     -- the unit may already be mid-cast (its START fired before this plate
     -- existed); ongoing casts arrive via the event
@@ -1421,8 +1441,10 @@ pfUI:RegisterModule("nameplates", function ()
     CreateBackdrop(nameplate.castbar.icon, default_border)
 
     -- the anchors above are re-applied by the next layout pass, and the
-    -- colour caches no longer describe what is on screen
+    -- colour caches and the name (abbreviated or not) no longer describe
+    -- what is on screen
     nameplate.layout = nil
+    nameplate.rawname = nil
     table.wipe(nameplate.cache)
   end
 
@@ -1447,12 +1469,6 @@ pfUI:RegisterModule("nameplates", function ()
 
     -- the engine's plates sit under the world frame, outside UIParent's scale
     nameplate:SetScale(UIParent:GetScale())
-
-    -- Each plate watches its own unit. With RegisterUnitEvent the token IS the
-    -- subscription: the event arrives only at the plate it concerns, and
-    -- `this` is already that plate. Bind points the registration at the new
-    -- token; Unbind drops it.
-    nameplate:SetScript("OnEvent", OnPlateEvent)
 
     parent.nameplate = nameplate
     parent:HookScript("OnShow", OnEngineShow)
@@ -1780,21 +1796,12 @@ pfUI:RegisterModule("nameplates", function ()
   local events = {}
 
   events.PLAYER_LOGOUT = function()
-    -- Stop event handling during logout to prevent crash 132. The plates hold
-    -- their own unit subscriptions, so silencing this frame alone would leave
-    -- them dispatching through logout. Leaving the world destroys the units
-    -- before PLAYER_LOGOUT fires, and a destroyed plate already dropped its
-    -- events and lost its methods, so only the live ones need silencing.
+    -- Stop event handling during logout to prevent crash 132
     nameplates:UnregisterAllEvents()
     nameplates:SetScript("OnEvent", nil)
+    plateEventFrame:UnregisterAllEvents()
+    plateEventFrame:SetScript("OnEvent", nil)
     driver:SetScript("OnUpdate", nil)
-    for parent in pairs(registry) do
-      local plate = parent.nameplate
-      if plate and plate.UnregisterAllEvents then
-        plate:UnregisterAllEvents()
-        plate:SetScript("OnEvent", nil)
-      end
-    end
   end
 
   events.PLAYER_ENTERING_WORLD = function()
