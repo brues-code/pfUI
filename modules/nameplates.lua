@@ -7,6 +7,7 @@ pfUI:RegisterModule("nameplates", function ()
   local UnitName = UnitName
   local UnitGUID = UnitGUID
   local UnitIsPlayer = UnitIsPlayer
+  local UnitPlayerControlled = UnitPlayerControlled
   local UnitAffectingCombat = UnitAffectingCombat
   local UnitIsUnit = UnitIsUnit
   local UnitHealth = UnitHealth
@@ -187,6 +188,7 @@ pfUI:RegisterModule("nameplates", function ()
       ENEMY_PLAYER = N.enemyclassc == "1",
       FRIENDLY_PLAYER = N.friendclassc == "1",
     }
+    cfg.petcolor = { GetStringColor(N.petcolor) }
     cfg.overlap = N.overlap == "1"
     cfg.useoverlay = cfg.overlap or N.vertical_offset ~= "0"  -- the overlay takes the clicks
     cfg.clickable = N.clickthrough ~= "1"
@@ -326,18 +328,20 @@ pfUI:RegisterModule("nameplates", function ()
     end
   end
 
-  -- Returns true when the type (or the class behind its colour) changed.
+  -- Returns true when the type (or the class or pet flag behind its colour)
+  -- changed. A pet is player-controlled without being a player.
   local function ReadUnitType(plate)
     local unit = plate.unit
     local player = UnitIsPlayer(unit) and true or nil
+    local pet = not player and UnitPlayerControlled(unit) and true or nil
     local unittype = selectionTypes[UnitSelectionType(unit)] or "ENEMY_NPC"
     if player then
       if unittype == "ENEMY_NPC" then unittype = "ENEMY_PLAYER"
       elseif unittype == "FRIENDLY_NPC" then unittype = "FRIENDLY_PLAYER" end
     end
     local class = player and UnitClassBase(unit) or nil
-    if unittype == plate.unittype and class == plate.class then return nil end
-    plate.player, plate.unittype, plate.class = player, unittype, class
+    if unittype == plate.unittype and class == plate.class and pet == plate.pet then return nil end
+    plate.player, plate.pet, plate.unittype, plate.class = player, pet, unittype, class
     plate.friendly = unittype == "FRIENDLY_PLAYER" or unittype == "FRIENDLY_NPC"
     return true
   end
@@ -373,9 +377,16 @@ pfUI:RegisterModule("nameplates", function ()
     UpdateBarColor(plate)
   end
 
+  -- The bar and outline colour of the unit's type. A friendly pet takes its
+  -- own colour, so it doesn't read as a friendly player (or a shaman).
+  local function TypeColor(plate)
+    if plate.pet and plate.friendly then return cfg.petcolor end
+    return unitcolors[plate.unittype]
+  end
+
   function UpdateBarColor(plate)
     local unittype = plate.unittype
-    local r, g, b, a = unpack(unitcolors[unittype])
+    local r, g, b, a = unpack(TypeColor(plate))
     if plate.class and cfg.classcolor[unittype] then
       r, g, b, a = PFUI_CLASS_COLORS[plate.class]:GetRGBA()
     end
@@ -462,7 +473,7 @@ pfUI:RegisterModule("nameplates", function ()
     elseif plate.istarget and cfg.targethighlight then
       r, g, b, a = cfg.hlr, cfg.hlg, cfg.hlb, cfg.hla
     elseif cfg.outline[plate.unittype] then
-      r, g, b, a = unpack(unitcolors[plate.unittype])
+      r, g, b, a = unpack(TypeColor(plate))
     else
       r, g, b, a = cfg.br, cfg.bg, cfg.bb, cfg.ba
     end
@@ -1104,7 +1115,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- next unit often looks the same, and StylePlate drops it on a restyle.
   local PER_UNIT = {
     "creatureType", "totemSpell", "totemIcon", "hp", "hpmax", "fullhp",
-    "unittype", "class", "player", "friendly", "combatColor", "incombat", "tapped",
+    "unittype", "class", "player", "pet", "friendly", "combatColor", "incombat", "tapped",
   }
   local NUM_PER_UNIT = table.getn(PER_UNIT)
 

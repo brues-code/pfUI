@@ -1594,6 +1594,7 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
     p:Checkbox(T["Enable Class Colors On Enemies"], C.nameplates, "enemyclassc", U["nameplates"])
     p:Checkbox(T["Enable Class Colors On Friends"], C.nameplates, "friendclassc", U["nameplates"])
     p:Checkbox(T["Enable Class Colors On Friends Name"], C.nameplates, "friendclassnamec", U["nameplates"])
+    p:Color(T["Friendly Pet Color"], C.nameplates, "petcolor", U["nameplates"])
     p:Checkbox(T["Red Name Text On Infight Units"], C.nameplates, "namefightcolor", U["nameplates"])
 
     p:Header(T["Outlines"])
