@@ -1292,12 +1292,13 @@ pfUI:RegisterModule("equipmentmanager", function()
 
   -- Like Outfitter: the dining set stays on only while there's still
   -- health or mana to regenerate, so it comes off as soon as you're full.
+  local diningBuf = {} -- AuraData, refilled by each read; only its presence counts
   local function IsDining()
     local healthFull = UnitHealth("player") >= UnitHealthMax("player")
     local manaFull = UnitPowerType("player") ~= 0 or UnitMana("player") >= UnitManaMax("player")
     if healthFull and manaFull then return false end
     for _, name in ipairs(DINING_AURAS) do
-      if C_UnitAuras.GetAuraDataBySpellName("player", name, "HELPFUL") then return true end
+      if C_UnitAuras.GetAuraDataBySpellName("player", name, "HELPFUL", diningBuf) then return true end
     end
     return false
   end

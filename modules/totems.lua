@@ -193,13 +193,15 @@ pfUI:RegisterModule("totems", function ()
     return start > 0 and C_Spell.GetSpellName(spellID) == choice.name
   end
 
+  local cooldownBuf = {} -- SpellCooldownInfo, refilled by each read
+
   -- An element needs its chosen totem when its slot is empty or holds another
   -- totem, the totem tool is there to drop it, and it is off cooldown.
   local function NeedsChoice(slot, choice)
     local haveTool, _, start = GetTotemInfo(slot)
     if IsChoiceDown(slot, choice) or (start == 0 and not haveTool) then return end
 
-    local cooldown = C_Spell.GetSpellCooldown(choice.spellID)
+    local cooldown = C_Spell.GetSpellCooldown(choice.spellID, cooldownBuf)
     return cooldown.duration == 0 or cooldown.isOnGCD
   end
 
@@ -228,17 +230,18 @@ pfUI:RegisterModule("totems", function ()
   local groupUnits = { "player", "party1", "party2", "party3", "party4" }
   local unitBuffs = {} -- unit -> [icon] = true
   for _, unit in ipairs(groupUnits) do unitBuffs[unit] = {} end
+  local auraBuf = {} -- AuraData, refilled for every aura ScanUnit reads
 
   local function ScanUnit(unit)
     local icons = unitBuffs[unit]
     for icon in pairs(icons) do icons[icon] = nil end
 
     local index = 1
-    local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL")
+    local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL", auraBuf)
     while aura do
       if aura.sourceGUID == playerGUID then icons[aura.icon] = true end
       index = index + 1
-      aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL")
+      aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL", auraBuf)
     end
   end
 
@@ -762,7 +765,7 @@ pfUI:RegisterModule("totems", function ()
   end
 
   local function SetSpellCooldown(cd, spellID)
-    local cooldown = C_Spell.GetSpellCooldown(spellID)
+    local cooldown = C_Spell.GetSpellCooldown(spellID, cooldownBuf)
     CooldownFrame_SetTimer(cd, cooldown.startTime, cooldown.duration, 1)
   end
 

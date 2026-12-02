@@ -77,8 +77,9 @@ end
 -- unit         [string]        A unit to query (string, unitID)
 -- name         [string]        The localized name of the buff.
 -- return:      [bool]          true if unit has buff otherwise "nil"
+local hasBuffBuf = {} -- refilled by each call; only its presence is read
 function pfUI.api.UnitHasBuff(unit, name)
-  return C_UnitAuras.GetAuraDataBySpellName(unit, name, "HELPFUL") ~= nil or nil
+  return C_UnitAuras.GetAuraDataBySpellName(unit, name, "HELPFUL", hasBuffBuf) ~= nil or nil
 end
 
 -- [ ScanAuraSlots ]
