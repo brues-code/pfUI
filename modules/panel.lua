@@ -106,6 +106,31 @@ pfUI:RegisterModule("panel", function()
     do -- FPS & Lag
       local widget = CreateFrame("Frame", "pfPanelWidgetLag", UIParent)
       local lag, fps, laghex, fpshex, owner, _
+      local totalMem, topAddOns = 0, {}
+
+      -- UpdateAddOnMemoryUsage walks the whole Lua heap, so the count runs once
+      -- per hover; the 1s refresh redraws the tooltip from the last count.
+      local CountAddOnMemory = function()
+        UpdateAddOnMemoryUsage()
+        totalMem = 0
+        for j = 1, 3 do topAddOns[j] = nil end
+        for i = 1, GetNumAddOns() do
+          local mem = GetAddOnMemoryUsage(i)
+          if mem and mem > 0 then
+            totalMem = totalMem + mem
+            for j = 1, 3 do
+              if not topAddOns[j] or mem > topAddOns[j].value then
+                for k = 3, j + 1, -1 do
+                  topAddOns[k] = topAddOns[k - 1]
+                end
+                topAddOns[j] = { value = mem, name = C_AddOns.GetAddOnName(i) }
+                break
+              end
+            end
+          end
+        end
+      end
+
       widget.Tooltip = function(self)
         owner = self
         local active = 0
@@ -130,24 +155,6 @@ pfUI:RegisterModule("panel", function()
         GameTooltip:AddDoubleLine(T["Memory Usage"], "|cffffffff" .. memmb)
         GameTooltip:AddDoubleLine(T["Next Memory Cleanup"], "|cffffffff" .. gcmb)
         -- AddOn memory usage (see MainMenuBarPerformanceBarFrame_OnEnter in MainMenuBar.lua)
-        UpdateAddOnMemoryUsage()
-        local totalMem = 0
-        local topAddOns = {}
-        for i = 1, GetNumAddOns() do
-          local mem = GetAddOnMemoryUsage(i)
-          if mem and mem > 0 then
-            totalMem = totalMem + mem
-            for j = 1, 3 do
-              if not topAddOns[j] or mem > topAddOns[j].value then
-                for k = 3, j + 1, -1 do
-                  topAddOns[k] = topAddOns[k - 1]
-                end
-                topAddOns[j] = { value = mem, name = C_AddOns.GetAddOnName(i) }
-                break
-              end
-            end
-          end
-        end
         if totalMem > 0 then
           local str
           if totalMem > 1000 then
@@ -177,6 +184,10 @@ pfUI:RegisterModule("panel", function()
         GameTooltip:AddDoubleLine(T["UI-Scale"], "|cffffffff" .. round(UIParent:GetEffectiveScale(),2))
         GameTooltip:Show()
       end
+      widget.OnEnter = function(self)
+        CountAddOnMemory()
+        widget.Tooltip(self)
+      end
       widget.Click = function()
         if pfUI.addons and pfUI.addons:IsShown() then
           pfUI.addons:Hide()
@@ -195,7 +206,7 @@ pfUI:RegisterModule("panel", function()
           lag = laghex .. lag .. "|r"
         end
 
-        pfUI.panel:OutputPanel("fps", fps .. " " .. T["fps"] .. " & " .. lag .. " " .. MILLISECONDS_ABBR, widget.Tooltip, widget.Click)
+        pfUI.panel:OutputPanel("fps", fps .. " " .. T["fps"] .. " & " .. lag .. " " .. MILLISECONDS_ABBR, widget.OnEnter, widget.Click)
 
         if owner and GameTooltip:IsOwned(owner) then
           widget.Tooltip(owner)
