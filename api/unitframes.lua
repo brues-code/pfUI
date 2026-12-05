@@ -2947,7 +2947,8 @@ function pfUI.uf:RefreshUnit(unit, component)
       unit.dispellable = {}
     end
     
-    if table.getn(unit.dispellable) > 0 then
+    local canAssist = pfUI.uf:CanAssist(unit, unitstr)
+    if canAssist and table.getn(unit.dispellable) > 0 then
         
       unit.hp.bar.debuffindicators = unit.hp.bar.debuffindicators or CreateFrame("Frame", nil, unit.hp.bar)
 
