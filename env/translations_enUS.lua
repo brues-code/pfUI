@@ -1123,4 +1123,5 @@ pfUI_translation["enUS"] = {
   ["Zonetime"] = nil,
   ["Zoom & Fade"] = nil,
   ["Zoom Target Nameplate"] = nil,
+  ["Press Tab"] = nil,
 }

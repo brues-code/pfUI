@@ -1115,4 +1115,5 @@ pfUI_translation["frFR"] = {
   ["When It Ends"] = "À la fin",
   ["Windows may wrap past midnight (22:00-02:00)."] = "Une plage peut passer minuit (22:00-02:00).",
   ["Zone or subzone name"] = "Nom de zone ou de sous-zone",
+  ["Press Tab"] = "Appuyer sur la touche de tabulation",
 }

@@ -1115,4 +1115,5 @@ pfUI_translation["esES"] = {
   ["Zonetime"] = nil,
   ["Zoom & Fade"] = "Acercar y desvanecer",
   ["Zoom Target Nameplate"] = "Acercar la placa identificativa del objetivo",
+  ["Press Tab"] = "Pulsa Tabulador",
 }

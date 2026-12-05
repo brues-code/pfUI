@@ -1115,4 +1115,5 @@ pfUI_translation["ruRU"] = {
   ["Zonetime"] = "Время в зоне",
   ["Zoom & Fade"] = "Увеличение и затухание",
   ["Zoom Target Nameplate"] = "Увеличить индикатор здоровья цели",
+  ["Press Tab"] = "Нажмите Tab",
 }

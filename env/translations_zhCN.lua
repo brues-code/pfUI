@@ -1115,4 +1115,5 @@ pfUI_translation["zhCN"] = {
   ["Zonetime"] = "区域时间",
   ["Zoom & Fade"] = "变焦 & 渐隐",
   ["Zoom Target Nameplate"] = "放大目标姓名板",
+  ["Press Tab"] = "按下Tab键",
 }

@@ -14,6 +14,7 @@
   <Include file="..\modules\combatlog_config.lua"/>
   <Include file="..\modules\whisperproxy.lua"/>
   <Include file="..\modules\chatcopy.lua"/>
+  <Include file="..\modules\autocomplete.lua"/>
   <Include file="..\modules\bubbles.lua"/>
   <Include file="..\modules\addons.lua"/>
   <Include file="..\modules\minimap.lua"/>

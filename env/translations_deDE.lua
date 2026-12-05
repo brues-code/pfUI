@@ -1123,4 +1123,5 @@ pfUI_translation["deDE"] = {
   ["Zonetime"] = nil,
   ["Zoom & Fade"] = nil,
   ["Zoom Target Nameplate"] = nil,
+  ["Press Tab"] = "Tab-Taste drücken",
 }

@@ -1115,4 +1115,5 @@ pfUI_translation["zhTW"] = {
   ["Zonetime"] = nil,
   ["Zoom & Fade"] = nil,
   ["Zoom Target Nameplate"] = "目標姓名版縮放",
+  ["Press Tab"] = "按下Tab鍵",
 }

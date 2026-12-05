@@ -1115,4 +1115,5 @@ pfUI_translation["koKR"] = {
   ["Zonetime"] = nil,
   ["Zoom & Fade"] = nil,
   ["Zoom Target Nameplate"] = nil,
+  ["Press Tab"] = "Tab 키를 누르십시오.",
 }
