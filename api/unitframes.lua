@@ -3059,6 +3059,12 @@ function pfUI.uf:RefreshUnit(unit, component)
     elseif unit.hp.bar.debuffindicators then
       unit.hp.bar.debuffindicators:Hide()
     end
+    
+    if unit.config.charm_ind then
+      pfUI.uf:RefreshCharmIndicator(unit, unitstr, canAssist)
+    elseif unit.hp.bar.mcIndicator then
+      unit.hp.bar.mcIndicator:Hide()
+    end
   end
 
   -- buff indicators carry timers and stacks, so a re-time redraws them too
