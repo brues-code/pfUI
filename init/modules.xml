@@ -1,5 +1,8 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <Include file="..\modules\gui_rows.lua"/>
+  <Include file="..\modules\gui_rows.xml"/>
   <Include file="..\modules\gui.lua"/>
+  <Include file="..\modules\gui_pages.lua"/>
   <Include file="..\modules\unlock.lua"/>
   <Include file="..\modules\hoverbind.lua"/>
   <Include file="..\modules\updatenotify.lua"/>
@@ -17,6 +20,7 @@
   <Include file="..\modules\panel.lua"/>
   <Include file="..\modules\player.lua"/>
   <Include file="..\modules\focus.lua"/>
+  <Include file="..\modules\boss.lua"/>
   <Include file="..\modules\target.lua"/>
   <Include file="..\modules\combopoints.lua"/>
   <Include file="..\modules\swingtimer.lua"/>
@@ -71,10 +75,12 @@
   <Include file="..\modules\energytick.lua"/>
   <Include file="..\modules\totems.lua"/>
   <Include file="..\modules\macroicons.lua"/>
+  <Include file="..\modules\dllstatus.lua"/>
   <Include file="..\modules\superwow.lua"/>
+  <Include file="..\modules\notify.lua"/>
   <Include file="..\modules\innervatecall.lua"/>
   <Include file="..\modules\nampower.lua"/>
-  <Include file="..\modules\unitxp.lua"/>
+  <Include file="..\modules\reactive.lua"/>
   <Include file="..\modules\bgscore.lua"/>
   <Include file="..\modules\equipmentmanager.lua"/>
   <Include file="..\modules\loothistory.lua"/>

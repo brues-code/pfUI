@@ -351,7 +351,7 @@ pfUI:RegisterModule("swingtimer", function ()
     bar:SetTimerDuration(bar.phase, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.ElapsedTime)
     bar.warn = true
     UpdateColors()
-    bar.wake = C_Timer.NewTimer(finish - GetTime(), function() RangedDue(bar) end)
+    bar.wake = C_Timer.NewTimer(math.max(0, finish - GetTime()), function() RangedDue(bar) end)
   end
 
   -- Restarts a bar from a PLAYER_SWING reset. `remaining` can be shorter than
@@ -373,7 +373,7 @@ pfUI:RegisterModule("swingtimer", function ()
         HunterDeadzone(bar)
       end
     else
-      bar.wake = C_Timer.NewTimer(remaining, function() due(bar) end)
+      bar.wake = C_Timer.NewTimer(math.max(0, remaining), function() due(bar) end)
     end
 
     UpdateColors()

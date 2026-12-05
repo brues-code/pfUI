@@ -13,6 +13,10 @@ if pfUI.api.libdebuff then return end
 
 local libdebuff = {}
 
+-- One AuraData table refilled by every read below (ClassicAPI's trailing buf):
+-- each reader copies out what it needs before it returns.
+local auraBuf = {}
+
 -- ============================================================================
 -- API: GetBestAuraCast (for libpredict HoT tracking)
 -- ============================================================================
@@ -25,7 +29,7 @@ local libdebuff = {}
 function libdebuff:GetBestAuraCast(guid, spellName)
   if not guid or not spellName then return nil end
 
-  local aura = C_UnitAuras.GetAuraDataBySpellName(guid, spellName)
+  local aura = C_UnitAuras.GetAuraDataBySpellName(guid, spellName, nil, auraBuf)
   if not aura or not aura.expirationTime or aura.expirationTime == 0 then return nil end
 
   local timeleft = aura.expirationTime - GetTime()
@@ -74,13 +78,13 @@ end
 -- id is a 1-based harmful-aura index, matching C_UnitAuras / Blizzard's
 -- compacted debuff slots.
 function libdebuff:UnitDebuff(unit, id)
-  return AuraToLegacy(C_UnitAuras.GetAuraDataByIndex(unit, id, "HARMFUL"))
+  return AuraToLegacy(C_UnitAuras.GetAuraDataByIndex(unit, id, "HARMFUL", auraBuf))
 end
 
 -- Player-cast harmful auras only, via the PLAYER filter -- no manual
 -- caster-GUID bookkeeping needed.
 function libdebuff:UnitOwnDebuff(unit, id)
-  return AuraToLegacy(C_UnitAuras.GetAuraDataByIndex(unit, id, "HARMFUL|PLAYER"))
+  return AuraToLegacy(C_UnitAuras.GetAuraDataByIndex(unit, id, "HARMFUL|PLAYER", auraBuf))
 end
 
 -- add libdebuff to pfUI API

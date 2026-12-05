@@ -7,6 +7,7 @@ pfUI:RegisterModule("nameplates", function ()
   local UnitName = UnitName
   local UnitGUID = UnitGUID
   local UnitIsPlayer = UnitIsPlayer
+  local UnitPlayerControlled = UnitPlayerControlled
   local UnitAffectingCombat = UnitAffectingCombat
   local UnitIsUnit = UnitIsUnit
   local UnitHealth = UnitHealth
@@ -31,7 +32,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- regions are blanked at creation and never read again: a bound plate reads
   -- its unit through its "nameplateN" token, which ClassicAPI feeds every unit
   -- event (UNIT_HEALTH, UNIT_FLAGS, UNIT_TARGET, UNIT_AURA_DELTA, the casts,
-  -- ...), each registered on the plate's own frame against that token. There
+  -- ...), heard by one frame for every token and routed to its plate. There
   -- is no per-tick loop over the plates and no periodic refresh: the only
   -- OnUpdate is `driver`, shown while a castbar sweeps or the target zoom
   -- animates and hidden the moment both sets run dry.
@@ -187,6 +188,7 @@ pfUI:RegisterModule("nameplates", function ()
       ENEMY_PLAYER = N.enemyclassc == "1",
       FRIENDLY_PLAYER = N.friendclassc == "1",
     }
+    cfg.petcolor = { GetStringColor(N.petcolor) }
     cfg.overlap = N.overlap == "1"
     cfg.useoverlay = cfg.overlap or N.vertical_offset ~= "0"  -- the overlay takes the clicks
     cfg.clickable = N.clickthrough ~= "1"
@@ -326,18 +328,20 @@ pfUI:RegisterModule("nameplates", function ()
     end
   end
 
-  -- Returns true when the type (or the class behind its colour) changed.
+  -- Returns true when the type (or the class or pet flag behind its colour)
+  -- changed. A pet is player-controlled without being a player.
   local function ReadUnitType(plate)
     local unit = plate.unit
     local player = UnitIsPlayer(unit) and true or nil
+    local pet = not player and UnitPlayerControlled(unit) and true or nil
     local unittype = selectionTypes[UnitSelectionType(unit)] or "ENEMY_NPC"
     if player then
       if unittype == "ENEMY_NPC" then unittype = "ENEMY_PLAYER"
       elseif unittype == "FRIENDLY_NPC" then unittype = "FRIENDLY_PLAYER" end
     end
     local class = player and UnitClassBase(unit) or nil
-    if unittype == plate.unittype and class == plate.class then return nil end
-    plate.player, plate.unittype, plate.class = player, unittype, class
+    if unittype == plate.unittype and class == plate.class and pet == plate.pet then return nil end
+    plate.player, plate.pet, plate.unittype, plate.class = player, pet, unittype, class
     plate.friendly = unittype == "FRIENDLY_PLAYER" or unittype == "FRIENDLY_NPC"
     return true
   end
@@ -373,9 +377,16 @@ pfUI:RegisterModule("nameplates", function ()
     UpdateBarColor(plate)
   end
 
+  -- The bar and outline colour of the unit's type. A friendly pet takes its
+  -- own colour, so it doesn't read as a friendly player (or a shaman).
+  local function TypeColor(plate)
+    if plate.pet and plate.friendly then return cfg.petcolor end
+    return unitcolors[plate.unittype]
+  end
+
   function UpdateBarColor(plate)
     local unittype = plate.unittype
-    local r, g, b, a = unpack(unitcolors[unittype])
+    local r, g, b, a = unpack(TypeColor(plate))
     if plate.class and cfg.classcolor[unittype] then
       r, g, b, a = PFUI_CLASS_COLORS[plate.class]:GetRGBA()
     end
@@ -392,6 +403,68 @@ pfUI:RegisterModule("nameplates", function ()
     plate.health:SetStatusBarColor(r, g, b, a)
   end
 
+  -- The health bar's border, drawn by textures on the bar instead of
+  -- CreateBackdrop's extra frame: that frame on every plate cost about 15 FPS
+  -- with 100 plates. It draws what pfUI's backdrop draws, a one-pixel edge
+  -- `inset` outside the bar over the background colour, which reaches a pixel
+  -- past the edge unless the edge is the whole border. Blizzard's border art
+  -- needs the real backdrop.
+  local EDGES = { "top", "bottom", "left", "right" }
+
+  local function LayoutHealthBorder(bar, inset)
+    if C.appearance.border.force_blizz == "1" then
+      CreateBackdrop(bar, inset)
+      return
+    end
+
+    local border = bar.border
+    if not border then
+      border = { bg = bar:CreateTexture(nil, "BACKGROUND") }
+      for _, side in ipairs(EDGES) do border[side] = bar:CreateTexture(nil, "BORDER") end
+      bar.border = border
+    end
+
+    local px = GetPerfectPixel()
+    local o = inset
+    local bgo = math.floor(inset / px + .5) == 1 and o or o + px
+
+    border.bg:ClearAllPoints()
+    border.bg:SetPoint("TOPLEFT", bar, "TOPLEFT", -bgo, bgo)
+    border.bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", bgo, -bgo)
+    border.bg:SetColorTexture(GetStringColor(C.appearance.border.background))
+
+    border.top:ClearAllPoints()
+    border.top:SetPoint("TOPLEFT", bar, "TOPLEFT", -o, o)
+    border.top:SetPoint("TOPRIGHT", bar, "TOPRIGHT", o, o)
+    border.top:SetHeight(px)
+    border.bottom:ClearAllPoints()
+    border.bottom:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", -o, -o)
+    border.bottom:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", o, -o)
+    border.bottom:SetHeight(px)
+    border.left:ClearAllPoints()
+    border.left:SetPoint("TOPLEFT", bar, "TOPLEFT", -o, o - px)
+    border.left:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", -o, -o + px)
+    border.left:SetWidth(px)
+    border.right:ClearAllPoints()
+    border.right:SetPoint("TOPRIGHT", bar, "TOPRIGHT", o, o - px)
+    border.right:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", o, -o + px)
+    border.right:SetWidth(px)
+    -- white edges, so SetHealthBorderColor's vertex colour is the colour
+    for _, side in ipairs(EDGES) do
+      border[side]:SetColorTexture(1, 1, 1, 1)
+      border[side]:SetVertexColor(GetStringColor(C.appearance.border.color))
+    end
+  end
+
+  local function SetHealthBorderColor(bar, r, g, b, a)
+    local border = bar.border
+    if not border then
+      bar.backdrop:SetBackdropBorderColor(r, g, b, a)
+      return
+    end
+    for _, side in ipairs(EDGES) do border[side]:SetVertexColor(r, g, b, a) end
+  end
+
   function UpdateBorder(plate)
     local r, g, b, a
     if cfg.outcombatstate then
@@ -400,14 +473,14 @@ pfUI:RegisterModule("nameplates", function ()
     elseif plate.istarget and cfg.targethighlight then
       r, g, b, a = cfg.hlr, cfg.hlg, cfg.hlb, cfg.hla
     elseif cfg.outline[plate.unittype] then
-      r, g, b, a = unpack(unitcolors[plate.unittype])
+      r, g, b, a = unpack(TypeColor(plate))
     else
       r, g, b, a = cfg.br, cfg.bg, cfg.bb, cfg.ba
     end
     local cache = plate.cache
     if r == cache.br and g == cache.bg and b == cache.bb then return end
     cache.br, cache.bg, cache.bb = r, g, b
-    plate.health.backdrop:SetBackdropBorderColor(r, g, b, a)
+    SetHealthBorderColor(plate.health, r, g, b, a)
   end
 
   -- Class colour for friendly players when friendclassnamec is on, the fight
@@ -441,22 +514,17 @@ pfUI:RegisterModule("nameplates", function ()
     return name
   end
 
-  -- Name, and the guild or subname line under it. Returns true when the
-  -- layout has to follow: the guild line moves the name-only anchors, and a
-  -- totem swapped in place keeps its unit while its name and drop spell change.
-  local function ReadName(plate)
-    local unit = plate.unit
-    local relayout
-    local name = UnitName(unit)
+  -- Name, and the guild or subname line under it. Returns whether the name
+  -- changed, and whether the guild line came or went, which moves the
+  -- name-only anchors.
+  local function ApplyName(plate, name, guild)
+    local renamed, relayout
     if name ~= plate.rawname then
       plate.rawname = name
       plate.name:SetText(GetNameString(name))
-      -- a player too high to show a level is looked up by name
-      UpdateLevel(plate)
-      if plate.creatureType == 11 then relayout = true end
+      renamed = true
     end
 
-    local guild = cfg.showguildname and (plate.player and GetGuildInfo(unit) or UnitSubName(unit)) or nil
     if guild then
       if guild ~= plate.guildtext then
         plate.guildtext = guild
@@ -477,28 +545,29 @@ pfUI:RegisterModule("nameplates", function ()
       plate.guildshown = shown
       relayout = true
     end
-    return relayout
+    return renamed, relayout
   end
 
-  -- UNIT_NAME_UPDATE
-  local function UpdateName(plate)
-    if ReadName(plate) then UpdateLayout(plate) end
-  end
-
-  -- UNIT_LEVEL / UNIT_CLASSIFICATION_CHANGED / PLAYER_LEVEL_UP
-  function UpdateLevel(plate)
+  local function ReadName(plate)
     local unit = plate.unit
-    local level = UnitLevel(unit)
-    local elite = UnitClassification(unit)
-    if level <= 0 then
-      if plate.player then
-        level = GetPlayerLevel(plate.rawname) or level
-      else
-        -- UnitLevel answers -1 exactly where the engine shows the skull: a
-        -- world boss, or a hostile ten or more levels above the player
-        elite = "boss"
-      end
+    local guild = cfg.showguildname and (plate.player and GetGuildInfo(unit) or UnitSubName(unit)) or nil
+    return ApplyName(plate, UnitName(unit), guild)
+  end
+
+  -- UNIT_NAME_UPDATE. The layout follows when the guild line moved, or a
+  -- totem swapped in place kept its unit while its name and drop spell changed.
+  local function UpdateName(plate)
+    local renamed, relayout = ReadName(plate)
+    if renamed then
+      -- a player too high to show a level is looked up by name
+      UpdateLevel(plate)
+      if plate.creatureType == 11 then relayout = true end
     end
+    if relayout then UpdateLayout(plate) end
+  end
+
+  -- the level, "??" at 0 or below, and the classification's mark
+  local function ApplyLevel(plate, level, elite)
     plate.levelnum = level > 0 and level or nil
     if level <= 0 then level = "??" end
 
@@ -517,6 +586,23 @@ pfUI:RegisterModule("nameplates", function ()
     else
       plate.level:SetTextColor(1, .1, .1, 1)
     end
+  end
+
+  -- UNIT_LEVEL / UNIT_CLASSIFICATION_CHANGED / PLAYER_LEVEL_UP
+  function UpdateLevel(plate)
+    local unit = plate.unit
+    local level = UnitLevel(unit)
+    local elite = UnitClassification(unit)
+    if level <= 0 then
+      if plate.player then
+        level = GetPlayerLevel(plate.rawname) or level
+      else
+        -- UnitLevel answers -1 exactly where the engine shows the skull: a
+        -- world boss, or a hostile ten or more levels above the player
+        elite = "boss"
+      end
+    end
+    ApplyLevel(plate, level, elite)
   end
 
   local function ApplyHealth(plate)
@@ -694,44 +780,112 @@ pfUI:RegisterModule("nameplates", function ()
     plate.debuffs[index] = icon
   end
 
+  -- The first debuff sits under the cast bar while one shows and debuffs go
+  -- at the bottom, otherwise against the health bar.
+  local function AnchorDebuffs(nameplate)
+    local icon = nameplate.debuffs[1]
+    if not icon then return end
+    local debuffoffset = tonumber(C.nameplates.debuffoffset)
+    icon:ClearAllPoints()
+    if C.nameplates.debuffs["position"] ~= "BOTTOM" then
+      icon:SetPoint("BOTTOMLEFT", nameplate.health, "TOPLEFT", 0, debuffoffset)
+    elseif nameplate.castbar:IsShown() then
+      icon:SetPoint("TOPLEFT", nameplate.castbar, "BOTTOMLEFT", 0, -debuffoffset)
+    else
+      icon:SetPoint("TOPLEFT", nameplate.health, "BOTTOMLEFT", 0, -debuffoffset)
+    end
+  end
+
   local function UpdateDebuffConfig(nameplate, i)
     if not nameplate.debuffs[i] then return end
 
     -- update debuff positions
     local width = tonumber(C.nameplates.width)
     local debuffsize = tonumber(C.nameplates.debuffsize)
-    local debuffoffset = tonumber(C.nameplates.debuffoffset)
     local limit = floor(width / debuffsize)
     local font = C.nameplates.use_unitfonts == "1" and pfUI.font_unit or pfUI.font_default
     local font_size = C.nameplates.use_unitfonts == "1" and C.global.font_unit_size or C.global.font_size
     local font_style = C.nameplates.name.fontstyle
 
-    local aligna, alignb, offs, space
+    local aligna, alignb, space
     if C.nameplates.debuffs["position"] == "BOTTOM" then
-      aligna, alignb, offs, space = "TOPLEFT", "BOTTOMLEFT", -debuffoffset, -1
+      aligna, alignb, space = "TOPLEFT", "BOTTOMLEFT", -1
     else
-      aligna, alignb, offs, space = "BOTTOMLEFT", "TOPLEFT", debuffoffset, 1
+      aligna, alignb, space = "BOTTOMLEFT", "TOPLEFT", 1
     end
 
     nameplate.debuffs[i].stacks:SetFont(font, font_size, font_style)
-    nameplate.debuffs[i]:ClearAllPoints()
     if i == 1 then
-      nameplate.debuffs[i]:SetPoint(aligna, nameplate.health, alignb, 0, offs)
+      AnchorDebuffs(nameplate)
     elseif i <= limit then
+      nameplate.debuffs[i]:ClearAllPoints()
       nameplate.debuffs[i]:SetPoint("LEFT", nameplate.debuffs[i-1], "RIGHT", 1, 0)
-    elseif i > limit and limit > 0 then
+    elseif limit > 0 then
+      nameplate.debuffs[i]:ClearAllPoints()
       nameplate.debuffs[i]:SetPoint(aligna, nameplate.debuffs[i-limit], alignb, 0, space)
     end
 
     nameplate.debuffs[i]:SetSize(debuffsize, debuffsize)
   end
 
+  local function DebuffsShown(plate)
+    if not cfg.showdebuffs then return nil end
+    if plate.friendly then return cfg.showdebuffs_friendly end
+    return cfg.showdebuffs_hostile
+  end
+
+  -- One debuff onto the plate's icon `index`, which is made on first use.
+  local function SetDebuff(plate, index, effect, texture, stacks, duration, timeleft, now)
+    local icon = plate.debuffs[index]
+    if not icon then
+      CreateDebuffIcon(plate, index)
+      UpdateDebuffConfig(plate, index)
+      icon = plate.debuffs[index]
+    end
+
+    icon:Show()
+    icon.icon:SetTexture(texture)
+    icon.icon:SetTexCoord(.078, .92, .079, .937)
+
+    if stacks and stacks > 1 and cfg.showstacks then
+      icon.stacks:SetText(stacks)
+      icon.stacks:Show()
+    else
+      icon.stacks:Hide()
+    end
+
+    if duration and timeleft then
+      -- C_UnitAuras returns the Spell.dbc base duration, which talents
+      -- can extend past -- Shadow Affinity bumps SW:P from 18s to 24s,
+      -- so a fresh cast has timeleft > duration and `now + timeleft -
+      -- duration` lands in the future, which CooldownFrame_SetTimer
+      -- treats as "not yet started" (no swirl). Widen to whichever is
+      -- larger so start <= now.
+      local effDuration = duration > timeleft and duration or timeleft
+      local start = now + timeleft - effDuration
+      icon.cd:Show()
+      if icon.cdEffect ~= effect or abs(icon.cdStart - start) > 0.5 then
+        CooldownFrame_SetTimer(icon.cd, start, effDuration, 1)
+        icon.cdEffect = effect
+        icon.cdStart = start
+      end
+    else
+      icon.cd:Hide()
+      icon.cdEffect = nil
+    end
+  end
+
+  local function HideDebuffs(plate, from)
+    for i = from, table.getn(plate.debuffs) do
+      plate.debuffs[i]:Hide()
+    end
+  end
+
   -- UNIT_AURA_DELTA: one GetAuraSlots enumeration, then positional by-slot
   -- reads straight onto the icons. The scan allocates nothing.
   function UpdateDebuffs(plate)
     local index = 1
-    local friendly = plate.friendly
-    if cfg.showdebuffs and (friendly and cfg.showdebuffs_friendly or (not friendly and cfg.showdebuffs_hostile)) then
+    if DebuffsShown(plate) then
       local unit = plate.unit
       local now = GetTime()
       local n = ScanAuraSlots(unit, cfg.debufffilter, auraSlots, 16)
@@ -739,62 +893,24 @@ pfUI:RegisterModule("nameplates", function ()
         local effect, texture, stacks, _, duration, expirationTime = C_UnitAuras.UnitAuraBySlot(unit, auraSlots[i])
         if not effect then break end
         if texture and DebuffFilter(effect) then
-          local icon = plate.debuffs[index]
-          if not icon then
-            CreateDebuffIcon(plate, index)
-            UpdateDebuffConfig(plate, index)
-            icon = plate.debuffs[index]
-          end
-
-          icon:Show()
-          icon.icon:SetTexture(texture)
-          icon.icon:SetTexCoord(.078, .92, .079, .937)
-
-          if stacks and stacks > 1 and cfg.showstacks then
-            icon.stacks:SetText(stacks)
-            icon.stacks:Show()
-          else
-            icon.stacks:Hide()
-          end
-
           local timeleft = expirationTime and expirationTime > 0 and (expirationTime - now)
-          if duration and timeleft then
-            -- C_UnitAuras returns the Spell.dbc base duration, which talents
-            -- can extend past -- Shadow Affinity bumps SW:P from 18s to 24s,
-            -- so a fresh cast has timeleft > duration and `now + timeleft -
-            -- duration` lands in the future, which CooldownFrame_SetTimer
-            -- treats as "not yet started" (no swirl). Widen to whichever is
-            -- larger so start <= now.
-            local effDuration = duration > timeleft and duration or timeleft
-            local start = now + timeleft - effDuration
-            icon.cd:Show()
-            if icon.cdEffect ~= effect or abs(icon.cdStart - start) > 0.5 then
-              CooldownFrame_SetTimer(icon.cd, start, effDuration, 1)
-              icon.cdEffect = effect
-              icon.cdStart = start
-            end
-          else
-            icon.cd:Hide()
-            icon.cdEffect = nil
-          end
-
+          SetDebuff(plate, index, effect, texture, stacks, duration, timeleft, now)
           index = index + 1
           if index > 16 then break end
         end
       end
     end
-
-    -- hide remaining debuffs
-    for i = index, table.getn(plate.debuffs) do
-      plate.debuffs[i]:Hide()
-    end
+    HideDebuffs(plate, index)
   end
 
-  local function UpdateCombo(plate)
-    local cp = plate.istarget and cfg.cpdisplay and GetComboPoints("target") or 0
+  local function SetCombo(plate, cp)
     if plate.cpShown == cp then return end
     plate.cpShown = cp
     for i = 1, 5 do plate.combopoints[i]:SetShown(i <= cp) end
+  end
+
+  local function UpdateCombo(plate)
+    SetCombo(plate, plate.istarget and cfg.cpdisplay and GetComboPoints("target") or 0)
   end
 
   local function UpdateAlpha(plate)
@@ -874,16 +990,14 @@ pfUI:RegisterModule("nameplates", function ()
     end
     castbar.spell:SetText(cfg.spellname and info.spellName or "")
     -- armed exactly while the bar shows
-    if castbar.expiry then castbar.expiry:Cancel() end
-    castbar.expiry = C_Timer.NewTimer(info.duration:GetRemainingDuration(), castbar.onExpire)
+    ArmExpiry(castbar, info.duration:GetRemainingDuration())
     castbar:Show()
   end
 
   function HideCast(plate)
     local castbar = plate.castbar
-    if not castbar.expiry then return end
-    castbar.expiry:Cancel()
-    castbar.expiry = nil
+    if not castbar.expires then return end
+    castbar.expires = nil
     castbar.timer:Disable()
     castbar:Hide()
   end
@@ -941,7 +1055,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- Binding a plate to a unit
   -- ============================================================================
 
-  -- Every unit event the plate listens to, on its own frame against its token.
+  -- Every unit event a plate listens to.
   local PLATE_EVENTS = {
     "UNIT_HEALTH", "UNIT_MAXHEALTH",
     "UNIT_AURA_DELTA",
@@ -970,17 +1084,38 @@ pfUI:RegisterModule("nameplates", function ()
     UNIT_SPELLCAST_CHANNEL_STOP = OnCastStop,
   }
 
-  local function OnPlateEvent()
-    local handler = plateEvents[event]
-    if handler then handler(this) end
-  end
+  -- One frame hears the plate events for every "nameplateN" token and hands
+  -- each to the plate bound to arg1. The registration is made once and only
+  -- grows, a step of slots at a time, when a bind takes a slot past it:
+  -- registering per bind cost more than the rest of the bind together.
+  local plateEventFrame = CreateFrame("Frame")
+  local SLOT_STEP = 20
+  local slotTokens = {}   -- "nameplate1" .. "nameplateN", the registered units
 
-  -- State the previous occupant left behind
+  plateEventFrame:SetScript("OnEvent", function()
+    local plate = plateByUnit[arg1]
+    if plate then plateEvents[event](plate) end
+  end)
+
+  local function CoverSlot(slot)
+    local n = table.getn(slotTokens)
+    if slot <= n then return end
+    while n < slot do
+      for i = n + 1, n + SLOT_STEP do slotTokens[i] = "nameplate" .. i end
+      n = n + SLOT_STEP
+    end
+    for i = 1, NUM_PLATE_EVENTS do
+      plateEventFrame:RegisterUnitEvent(PLATE_EVENTS[i], unpack(slotTokens))
+    end
+  end
+  CoverSlot(1)
+
+  -- The facts about the previous occupant. What the frame's widgets show
+  -- (plate.cache, the layout key, the name, guild and totem texts) stays: the
+  -- next unit often looks the same, and StylePlate drops it on a restyle.
   local PER_UNIT = {
-    "layout", "mode", "creatureType", "totemSpell", "totemIcon", "totemShown",
-    "hp", "hpmax", "fullhp", "rawname", "levelnum", "guildtext", "guildshown",
-    "guildmine", "unittype", "class", "player", "friendly", "combatColor",
-    "incombat", "tapped",
+    "creatureType", "totemSpell", "totemIcon", "hp", "hpmax", "fullhp",
+    "unittype", "class", "player", "pet", "friendly", "combatColor", "incombat", "tapped",
   }
   local NUM_PER_UNIT = table.getn(PER_UNIT)
 
@@ -993,6 +1128,8 @@ pfUI:RegisterModule("nameplates", function ()
     ReadUnitType(plate)
     ReadCombatColor(plate)
     ReadName(plate)
+    -- ahead of the health text, which looks a mob up by name and level
+    UpdateLevel(plate)
     ReadHealth(plate)
     UpdateBarColor(plate)
     UpdateBorder(plate)
@@ -1014,9 +1151,6 @@ pfUI:RegisterModule("nameplates", function ()
     if plateByGuid[guid] == plate then plateByGuid[guid] = nil end
     castState[guid] = nil
     threatMemory[guid] = nil
-    -- Drop the subscriptions with the token: this slot is now free and the
-    -- next plate to take it would otherwise feed this frame its events.
-    plate:UnregisterAllEvents()
     HideCast(plate)
     zooming[plate] = nil
     if plate.zoomf and plate.zoomf > 0 then SetZoom(plate, 0) end
@@ -1025,6 +1159,13 @@ pfUI:RegisterModule("nameplates", function ()
     plate.targetToken = nil
     plate.istarget = nil
   end
+
+  -- "nameplateN" -> "nameplateNtarget", built once per slot instead of per bind
+  local targetTokens = setmetatable({}, { __index = function(t, unit)
+    local token = unit .. "target"
+    t[unit] = token
+    return token
+  end })
 
   local function Bind(unit)
     local parent = C_NamePlate.GetNamePlateForUnit(unit)
@@ -1041,21 +1182,15 @@ pfUI:RegisterModule("nameplates", function ()
 
     plate.unit = unit
     plate.guid = guid
-    plate.targetToken = unit .. "target"
+    plate.targetToken = targetTokens[unit]
     plate.istarget = guid == targetGuid
     plateByGuid[guid] = plate
     plateByUnit[unit] = plate
 
-    table.wipe(plate.cache)
     for i = 1, NUM_PER_UNIT do plate[PER_UNIT[i]] = nil end
     for i = 1, table.getn(plate.debuffs) do plate.debuffs[i].cdEffect = nil end
 
-    -- Point this plate's own subscriptions at the token it just took. On a
-    -- recycled frame these replace the previous unit rather than stacking:
-    -- RegisterUnitEvent on an already-filtered registration swaps the units.
-    for i = 1, NUM_PLATE_EVENTS do
-      plate:RegisterUnitEvent(PLATE_EVENTS[i], unit)
-    end
+    CoverSlot(tonumber(strsub(unit, 10)))
 
     -- the unit may already be mid-cast (its START fired before this plate
     -- existed); ongoing casts arrive via the event
@@ -1123,40 +1258,19 @@ pfUI:RegisterModule("nameplates", function ()
   -- create nameplate core
   local nameplates = CreateFrame("Frame", "pfNameplates", UIParent)
 
-  nameplates.OnCreate = function(parent)
-    platecount = platecount + 1
-    local platename = "pfNamePlate" .. platecount
-
-    -- create pfUI nameplate overlay
-    local nameplate = CreateFrame("Button", platename, parent)
+  -- The pfUI plate, as a child of `owner`: the engine's plate, or the config
+  -- window's preview. `raidicon` is the engine's own raid icon texture, which
+  -- the plate adopts; without one, it makes its own. Frame levels are relative
+  -- to the plate, so it draws the same under any owner.
+  local function BuildPlate(owner, platename, raidicon)
+    local nameplate = CreateFrame("Button", platename, owner)
     nameplate.platename = platename
     nameplate:EnableMouse(false)
-    nameplate.parent = parent
-    nameplate.baselevel = parent:GetFrameLevel()
     nameplate.cache = {}
-
-    -- Each plate watches its own unit. With RegisterUnitEvent the token IS the
-    -- subscription: the event arrives only at the plate it concerns, and
-    -- `this` is already that plate. Bind points the registration at the new
-    -- token; Unbind drops it.
-    nameplate:SetScript("OnEvent", OnPlateEvent)
-
-    -- Blank the engine's drawing. Its regions come in creation order: border,
-    -- glow, name, level, skull, raid icon -- the raid icon is the one kept.
-    DisableObject(parent:GetChildren())
-    for i, object in pairs({parent:GetRegions()}) do
-      if i == 6 then
-        nameplate.raidicon = object
-      else
-        DisableObject(object)
-      end
-    end
-
-    -- adjust sizes and scaling of the nameplate
-    nameplate:SetScale(UIParent:GetScale())
+    local level = nameplate:GetFrameLevel()
 
     nameplate.health = CreateFrame("StatusBar", nil, nameplate)
-    nameplate.health:SetFrameLevel(4) -- keep above glow
+    nameplate.health:SetFrameLevel(level + 3) -- keep above glow
     nameplate.health.text = nameplate.health:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     nameplate.health.text:SetAllPoints()
     nameplate.health.text:SetTextColor(1,1,1,1)
@@ -1176,11 +1290,17 @@ pfUI:RegisterModule("nameplates", function ()
     nameplate.level:SetPoint("RIGHT", nameplate.health, "LEFT", -3, 0)
 
     -- Create a dedicated high-level frame for the raid icon so it renders
-    -- ABOVE nameplate.health (FrameLevel 4) and stays visible even when
-    -- nameplates are toggled off (the Blizzard parent plate still exists).
+    -- ABOVE nameplate.health and stays visible even when nameplates are
+    -- toggled off (the Blizzard parent plate still exists).
     nameplate.raidiconframe = CreateFrame("Frame", nil, nameplate)
-    nameplate.raidiconframe:SetFrameLevel(10)
+    nameplate.raidiconframe:SetFrameLevel(level + 9)
     nameplate.raidiconframe:SetAllPoints(nameplate)
+    if not raidicon then
+      raidicon = nameplate.raidiconframe:CreateTexture()
+      raidicon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+      raidicon:Hide()
+    end
+    nameplate.raidicon = raidicon
     nameplate.raidicon:SetParent(nameplate.raidiconframe)
     nameplate.raidicon:SetDrawLayer("OVERLAY", 7)
     if C.unitframes.blizzard_raidicons ~= "1" then
@@ -1205,7 +1325,7 @@ pfUI:RegisterModule("nameplates", function ()
       for i = 1, 5 do
         combopoints[i] = CreateFrame("Frame", nil, nameplate)
         combopoints[i]:Hide()
-        combopoints[i]:SetFrameLevel(8)
+        combopoints[i]:SetFrameLevel(level + 7)
         combopoints[i].tex = combopoints[i]:CreateTexture(nil, "OVERLAY")
         combopoints[i].tex:SetAllPoints()
 
@@ -1224,17 +1344,8 @@ pfUI:RegisterModule("nameplates", function ()
       local castbar = CreateFrame("StatusBar", nil, nameplate.health)
       castbar:Hide()
 
-      castbar:SetScript("OnShow", function()
-        if cfg.debuffbottom then
-          nameplate.debuffs[1]:SetPoint("TOPLEFT", this, "BOTTOMLEFT", 0, -4)
-        end
-      end)
-
-      castbar:SetScript("OnHide", function()
-        if cfg.debuffbottom then
-          nameplate.debuffs[1]:SetPoint("TOPLEFT", this:GetParent(), "BOTTOMLEFT", 0, -4)
-        end
-      end)
+      castbar:SetScript("OnShow", function() AnchorDebuffs(nameplate) end)
+      castbar:SetScript("OnHide", function() AnchorDebuffs(nameplate) end)
 
       castbar.text = castbar:CreateFontString("Status", "OVERLAY", "GameFontNormal")
       castbar.text:SetPoint("RIGHT", castbar, "LEFT", -4, 0)
@@ -1244,7 +1355,6 @@ pfUI:RegisterModule("nameplates", function ()
       castbar.timer = C_DurationUtil.CreateDurationTextBinding()
       castbar.timer:SetFontString(castbar.text)
       castbar.timer:SetFormatter(castFormatter)
-      castbar.onExpire = function() ExpireCast(nameplate) end
 
       castbar.spell = castbar:CreateFontString("Status", "OVERLAY", "GameFontNormal")
       castbar.spell:SetPoint("CENTER", castbar, "CENTER")
@@ -1258,15 +1368,11 @@ pfUI:RegisterModule("nameplates", function ()
       nameplate.castbar = castbar
     end
 
-    parent.nameplate = nameplate
-    parent:HookScript("OnShow", OnEngineShow)
-
-    nameplates.OnConfigChange(parent)
+    return nameplate
   end
 
-  nameplates.OnConfigChange = function(parent)
-    local nameplate = parent.nameplate
-
+  -- The plate's look, from the config.
+  local function StylePlate(nameplate)
     local font = C.nameplates.use_unitfonts == "1" and pfUI.font_unit or pfUI.font_default
     local font_size = cfg.font_size
     local font_style = C.nameplates.name.fontstyle
@@ -1282,7 +1388,6 @@ pfUI:RegisterModule("nameplates", function ()
     local orientation = C.nameplates.verticalhealth == "1" and "VERTICAL" or "HORIZONTAL"
 
     nameplate:SetSize(plate_width, plate_height)
-    nameplate:SetPoint("TOP", parent, "TOP", 0, tonumber(C.nameplates.vertical_offset) or 0)
 
     nameplate.name:SetFont(font, font_size, font_style)
     local nameTextPos = C.nameplates.nametextpos or "CENTER"
@@ -1303,7 +1408,7 @@ pfUI:RegisterModule("nameplates", function ()
     zooming[nameplate] = nil
     SetZoom(nameplate, 0)
 
-    CreateBackdrop(nameplate.health, default_border)
+    LayoutHealthBorder(nameplate.health, default_border)
 
     nameplate.health.text:SetFont(font, font_size - 2, "OUTLINE")
     nameplate.health.text:SetJustifyH(C.nameplates.hptextpos)
@@ -1347,9 +1452,45 @@ pfUI:RegisterModule("nameplates", function ()
     CreateBackdrop(nameplate.castbar.icon, default_border)
 
     -- the anchors above are re-applied by the next layout pass, and the
-    -- colour caches no longer describe what is on screen
+    -- colour caches and the name (abbreviated or not) no longer describe
+    -- what is on screen
     nameplate.layout = nil
+    nameplate.rawname = nil
     table.wipe(nameplate.cache)
+  end
+
+  nameplates.OnCreate = function(parent)
+    -- Blank the engine's drawing. Its regions come in creation order: border,
+    -- glow, name, level, skull, raid icon -- the raid icon is the one kept.
+    local raidicon
+    DisableObject(parent:GetChildren())
+    for i, object in pairs({parent:GetRegions()}) do
+      if i == 6 then
+        raidicon = object
+      else
+        DisableObject(object)
+      end
+    end
+
+    platecount = platecount + 1
+    local nameplate = BuildPlate(parent, "pfNamePlate" .. platecount, raidicon)
+    nameplate.parent = parent
+    nameplate.baselevel = parent:GetFrameLevel()
+    nameplate.castbar.onExpire = function() ExpireCast(nameplate) end
+
+    -- the engine's plates sit under the world frame, outside UIParent's scale
+    nameplate:SetScale(UIParent:GetScale())
+
+    parent.nameplate = nameplate
+    parent:HookScript("OnShow", OnEngineShow)
+
+    nameplates.OnConfigChange(parent)
+  end
+
+  nameplates.OnConfigChange = function(parent)
+    local nameplate = parent.nameplate
+    StylePlate(nameplate)
+    nameplate:SetPoint("TOP", parent, "TOP", 0, tonumber(C.nameplates.vertical_offset) or 0)
 
     -- click routing: the overlay forwards to the engine plate when it is the
     -- one under the mouse; right mouse-look on whichever takes the clicks
@@ -1360,6 +1501,170 @@ pfUI:RegisterModule("nameplates", function ()
     other:SetScript("OnMouseDown", nil)
 
     ApplyFrameLayout(parent)
+  end
+
+  -- ============================================================================
+  -- Preview: sample plates in the config window
+  -- ============================================================================
+  -- Three plates drawn by the same code as the real ones, from made-up units:
+  -- a neutral mob, an enemy you target (casting, with debuffs, combo points and
+  -- a raid mark), and yourself as a friendly player.
+  local PREVIEW_GAP = 12
+  local preview
+
+  local function SampleDebuff(spellId, duration, timeleft, stacks)
+    return { name = C_Spell.GetSpellName(spellId), icon = C_Spell.GetSpellTexture(spellId),
+      duration = duration, timeleft = timeleft, stacks = stacks }
+  end
+
+  local function SampleUnits()
+    local level = UnitLevel("player")
+    local hpmax = UnitHealthMax("player")
+    return {
+      { name = "Plainstrider", unittype = "NEUTRAL_NPC", creatureType = 1,
+        level = math.max(level - 3, 1), hp = 920, hpmax = 920 },
+      { name = "Defias Pillager", unittype = "ENEMY_NPC", creatureType = 7,
+        level = level + 2, elite = "elite", hp = 1740, hpmax = 2800,
+        target = true, raidicon = 8, cast = 133,
+        debuffs = {
+          SampleDebuff(589, 18, 12),
+          SampleDebuff(348, 15, 4),
+          SampleDebuff(7386, 30, 22, 3),
+        } },
+      { name = UnitName("player"), guild = GetGuildInfo("player") or GUILD,
+        unittype = "FRIENDLY_PLAYER", class = UnitClassBase("player"), creatureType = 7,
+        level = level, hp = floor(hpmax * .85), hpmax = hpmax },
+    }
+  end
+
+  -- the sample cast runs again each time it ends
+  local function StartSampleCast(plate)
+    local info = plate.sampleCast
+    info.duration:SetTimeFromStart(GetTime(), 3)
+    ShowCast(plate, info)
+  end
+
+  local function ShowSample(plate, s)
+    for i = 1, NUM_PER_UNIT do plate[PER_UNIT[i]] = nil end
+    plate.istarget = s.target
+    plate.unittype, plate.class = s.unittype, s.class
+    plate.player = s.class and true or nil
+    plate.friendly = s.unittype == "FRIENDLY_PLAYER" or s.unittype == "FRIENDLY_NPC"
+    plate.creatureType = s.creatureType
+    plate.incombat = s.target
+
+    ApplyName(plate, s.name, cfg.showguildname and s.guild or nil)
+    ApplyLevel(plate, s.level, s.elite)
+    plate.hp, plate.hpmax, plate.fullhp = s.hp, s.hpmax, s.hp == s.hpmax
+    ApplyHealth(plate)
+    UpdateBarColor(plate)
+    UpdateBorder(plate)
+    UpdateNameColor(plate)
+    UpdateLayout(plate)
+
+    local index, now = 1, GetTime()
+    if s.debuffs and DebuffsShown(plate) then
+      for _, d in ipairs(s.debuffs) do
+        if DebuffFilter(d.name) then
+          SetDebuff(plate, index, d.name, d.icon, d.stacks, d.duration, d.timeleft, now)
+          index = index + 1
+        end
+      end
+    end
+    HideDebuffs(plate, index)
+
+    SetCombo(plate, s.target and cfg.cpdisplay and 3 or 0)
+    plate:SetAlpha(s.target and 1 or cfg.notargalpha)
+    SetZoom(plate, s.target and cfg.targetzoom and 1 or 0)
+
+    if s.raidicon then
+      SetRaidTargetIconTexture(plate.raidicon, s.raidicon)
+      plate.raidicon:Show()
+    else
+      plate.raidicon:Hide()
+    end
+
+    if s.cast and cfg.showcastbar and (s.target or not cfg.targetcastbar) then
+      plate.sampleCast = plate.sampleCast or { duration = C_DurationUtil.CreateDuration() }
+      plate.sampleCast.spellName = C_Spell.GetSpellName(s.cast)
+      plate.sampleCast.icon = C_Spell.GetSpellTexture(s.cast)
+      StartSampleCast(plate)
+    else
+      HideCast(plate)
+    end
+  end
+
+  -- Draws the samples with the current config, at the size the real plates
+  -- have on screen, or smaller when they would not fit the box.
+  function nameplates:RefreshPreview()
+    if not preview or not preview:IsVisible() then return end
+    CacheConfig()
+
+    local box = preview:GetParent()
+    local plateWidth = cfg.width + 50
+    local zoomWidth = cfg.targetzoom and cfg.width * (cfg.zoomval - 1) or 0
+    local debuffs = cfg.showdebuffs and (tonumber(C.nameplates.debuffsize) + tonumber(C.nameplates.debuffoffset)) or 0
+    local above = cfg.debuffbottom and 0 or debuffs
+    local below = (cfg.showcastbar and tonumber(C.nameplates.heightcast) + 4 or 0) + (cfg.debuffbottom and debuffs or 0)
+    local width = 3 * plateWidth + 2 * PREVIEW_GAP + zoomWidth
+    local height = above + cfg.heighthealth + cfg.font_size + 5 + below
+
+    local scale = UIParent:GetEffectiveScale() / box:GetEffectiveScale()
+    local room = math.min((box:GetWidth() - 20) / width, (box:GetHeight() - 10) / height)
+    if room > 0 then scale = math.min(scale, room) end
+    preview:SetScale(scale)
+    preview:SetSize(width, height)
+
+    local samples = SampleUnits()
+    for i, plate in ipairs(preview.plates) do
+      StylePlate(plate)
+      plate:ClearAllPoints()
+      plate:SetPoint("TOP", preview, "TOP", (i - 2) * (plateWidth + PREVIEW_GAP + zoomWidth / 2), -above)
+      ShowSample(plate, samples[i])
+    end
+
+    -- the parts that lead to their settings, topmost first
+    local parts = {}
+    for _, plate in ipairs(preview.plates) do
+      for _, icon in ipairs(plate.debuffs) do
+        table.insert(parts, { icon, { section = T["Debuffs"] } })
+      end
+      table.insert(parts, { plate.raidicon, { section = T["Raid Icon"] } })
+      table.insert(parts, { plate.castbar, { section = T["Castbar"] } })
+      for _, point in ipairs(plate.combopoints) do
+        table.insert(parts, { point, { keys = { "cpdisplay" } } })
+      end
+      table.insert(parts, { plate.health, { section = T["Healthbar"] } })
+    end
+    nameplates.previewParts = parts
+  end
+
+  function nameplates:ShowPreview(box)
+    if not preview then
+      preview = CreateFrame("Frame", nil, box)
+      preview:SetPoint("CENTER", box, "CENTER", 0, 0)
+      preview:Hide()
+      preview.plates = {}
+      for i = 1, 3 do
+        local plate = BuildPlate(preview, "pfNamePlatePreview" .. i)
+        plate.castbar.onExpire = function() StartSampleCast(plate) end
+        preview.plates[i] = plate
+      end
+      preview:SetScript("OnShow", function() nameplates:RefreshPreview() end)
+      preview:SetScript("OnHide", function()
+        for _, plate in ipairs(preview.plates) do HideCast(plate) end
+      end)
+    end
+
+    if preview:IsVisible() then
+      nameplates:RefreshPreview()
+    else
+      preview:Show()
+    end
+  end
+
+  function nameplates:HidePreview()
+    if preview then preview:Hide() end
   end
 
   -- ============================================================================
@@ -1502,21 +1807,12 @@ pfUI:RegisterModule("nameplates", function ()
   local events = {}
 
   events.PLAYER_LOGOUT = function()
-    -- Stop event handling during logout to prevent crash 132. The plates hold
-    -- their own unit subscriptions, so silencing this frame alone would leave
-    -- them dispatching through logout. Leaving the world destroys the units
-    -- before PLAYER_LOGOUT fires, and a destroyed plate already dropped its
-    -- events and lost its methods, so only the live ones need silencing.
+    -- Stop event handling during logout to prevent crash 132
     nameplates:UnregisterAllEvents()
     nameplates:SetScript("OnEvent", nil)
+    plateEventFrame:UnregisterAllEvents()
+    plateEventFrame:SetScript("OnEvent", nil)
     driver:SetScript("OnUpdate", nil)
-    for parent in pairs(registry) do
-      local plate = parent.nameplate
-      if plate and plate.UnregisterAllEvents then
-        plate:UnregisterAllEvents()
-        plate:SetScript("OnEvent", nil)
-      end
-    end
   end
 
   events.PLAYER_ENTERING_WORLD = function()
@@ -1578,7 +1874,6 @@ pfUI:RegisterModule("nameplates", function ()
     local plate = targetGuid and plateByGuid[targetGuid]
     if plate then UpdateCombo(plate) end
   end
-  events.UNIT_COMBO_POINTS = events.PLAYER_COMBO_POINTS
 
   events.PLAYER_REGEN_DISABLED = function()
     playerInCombat = true
@@ -1631,9 +1926,7 @@ pfUI:RegisterModule("nameplates", function ()
   end
 
   for name in pairs(events) do
-    if name == "UNIT_COMBO_POINTS" then
-      nameplates:RegisterUnitEvent(name, "player")
-    elseif name == "UNIT_SPELLCAST_INTERRUPTIBLE" or name == "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" then
+    if name == "UNIT_SPELLCAST_INTERRUPTIBLE" or name == "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" then
       nameplates:RegisterUnitEvent(name, "target", "focus")
     else
       nameplates:RegisterEvent(name)

@@ -1,74 +1,10 @@
 -- load pfUI environment
 setfenv(1, pfUI:GetEnvironment())
 
--- [ DLL Detection Helpers ]
--- Detects presence of various DLL extensions for enhanced functionality
-
--- [ HasSuperWoW ]
--- Returns true if SuperWoW DLL is active
--- SuperWoW provides: UNIT_CASTEVENT, UnitPosition, SetMouseoverUnit, SpellInfo, etc.
-function pfUI.api.HasSuperWoW()
-  return SUPERWOW_VERSION or (SetAutoloot and SpellInfo)
-end
-
--- [ HasUnitXP ]
--- Returns true if UnitXP_SP3 DLL is active
--- UnitXP provides: distance, line of sight, behind detection, targeting helpers
-function pfUI.api.HasUnitXP()
-  local success = pcall(UnitXP, "nop", "nop")
-  return success
-end
-
 -- [ HasNampower ]
--- Returns true if Nampower DLL is active
--- Nampower provides: spell queuing, GetCastInfo, GetSpellIdCooldown, IsSpellInRange, etc.
+-- Returns true if the Nampower DLL is active, which queues spells
 function pfUI.api.HasNampower()
   return GetNampowerVersion and true or false
-end
-
--- [ GetUnitDistance ]
--- Returns distance to unit using best available method
--- 'unit1'    [string]    first unit (default: "player")
--- 'unit2'    [string]    second unit
--- returns:   [number]    distance in yards, or nil if unavailable
-function pfUI.api.GetUnitDistance(unit1, unit2)
-  if not unit2 then
-    unit2 = unit1
-    unit1 = "player"
-  end
-
-  if not UnitExists(unit2) then return nil end
-
-  -- Try UnitXP first (most accurate)
-  if pfUI.api.HasUnitXP() then
-    local success, distance = pcall(UnitXP, "distanceBetween", unit1, unit2)
-    if success and distance then return distance end
-  end
-
-  -- Try SuperWoW UnitPosition
-  if pfUI.api.HasSuperWoW() and UnitPosition then
-    local x1, y1, z1 = UnitPosition(unit1)
-    local x2, y2, z2 = UnitPosition(unit2)
-    if x1 and y1 and z1 and x2 and y2 and z2 then
-      return ((x2 - x1)^2 + (y2 - y1)^2 + (z2 - z1)^2)^0.5
-    end
-  end
-
-  return nil
-end
-
--- [ UnitIsBehind ]
--- Returns true if unit1 is behind unit2
--- Requires UnitXP_SP3
-function pfUI.api.UnitIsBehind(unit1, unit2)
-  if not pfUI.api.HasUnitXP() then return nil end
-  if not unit2 then
-    unit2 = unit1
-    unit1 = "player"
-  end
-  local success, behind = pcall(UnitXP, "behind", unit1, unit2)
-  if success then return behind end
-  return nil
 end
 
 -- Client API shortcuts
@@ -151,8 +87,9 @@ end
 -- unit         [string]        A unit to query (string, unitID)
 -- name         [string]        The localized name of the buff.
 -- return:      [bool]          true if unit has buff otherwise "nil"
+local hasBuffBuf = {} -- refilled by each call; only its presence is read
 function pfUI.api.UnitHasBuff(unit, name)
-  return C_UnitAuras.GetAuraDataBySpellName(unit, name, "HELPFUL") ~= nil or nil
+  return C_UnitAuras.GetAuraDataBySpellName(unit, name, "HELPFUL", hasBuffBuf) ~= nil or nil
 end
 
 -- [ ScanAuraSlots ]
@@ -278,16 +215,61 @@ end
 -- Returns nil before login; date(fmt, nil) silently falls back to local time.
 pfUI.api.GetServerEpoch = C_DateAndTime.GetServerTimeLocal
 
+-- [ ArmExpiry ]
+-- Calls obj.onExpire() once `seconds` have passed, unless obj.expires was
+-- cleared (disarmed) or the object armed again first. Its onExpire and every
+-- other stop path set obj.expires = nil.
+--
+-- The timers are C_Timer.After, which makes no cancel handle, through one
+-- function made per object. An object keeps one timer pending: armed for a
+-- later end, it lets the pending timer fire and wait out the rest from there.
+-- Only an end that moves earlier needs a new timer, and the late one then
+-- finds it was replaced and does nothing.
+-- 'obj'        [table]         a table with an onExpire function
+-- 'seconds'    [number]        the time until it expires
+local function CheckExpiry(obj)
+  local now = GetTime()
+  -- a timer that another replaced
+  if not obj.firesAt or now < obj.firesAt - .1 then return end
+  obj.firesAt = nil
+  if not obj.expires then return end
+  if now >= obj.expires - .1 then
+    obj.onExpire()
+  else
+    obj.firesAt = obj.expires
+    C_Timer.After(obj.expires - now, obj.checkExpiry)
+  end
+end
+
+function pfUI.api.ArmExpiry(obj, seconds)
+  obj.expires = GetTime() + seconds
+  if obj.firesAt and obj.firesAt <= obj.expires then return end
+  obj.checkExpiry = obj.checkExpiry or function() CheckExpiry(obj) end
+  obj.firesAt = obj.expires
+  C_Timer.After(seconds, obj.checkExpiry)
+end
+
 -- [ GetSlashCommands ]
 -- Lists all registeres slash commands
 -- 'text'       [string]        optional, a specific command to find
 -- return:      [list]          a list of all matching slash commands
+-- The commands are read through SlashCmdList, which names every command the
+-- chat box can run (SLASH_<NAME>1, SLASH_<NAME>2, ...): walking all of _G took
+-- about 19 ms per call, and pfUI makes one for each of its commands at load.
 function pfUI.api.GetSlashCommands(text)
   local cmds
-  for k, v in pairs(_G) do
-    if strfind(k, "^SLASH_") and (not text or v == text) then
-      cmds = cmds or {}
-      cmds[k] = v
+  for name in pairs(SlashCmdList) do
+    local i = 1
+    local key = "SLASH_" .. name .. i
+    local cmd = _G[key]
+    while cmd do
+      if not text or cmd == text then
+        cmds = cmds or {}
+        cmds[key] = cmd
+      end
+      i = i + 1
+      key = "SLASH_" .. name .. i
+      cmd = _G[key]
     end
   end
 
@@ -717,8 +699,22 @@ function pfUI.api.LoadMovable(frame, init)
   end
 
   if pfUI_config["position"][frame:GetName()] then
-    if pfUI_config["position"][frame:GetName()]["parent"] then
-      frame:SetParent(_G[pfUI_config["position"][frame:GetName()]["parent"]])
+    local pname = pfUI_config["position"][frame:GetName()]["parent"]
+    if pname then
+      -- a missing parent, or one inside the frame's own subtree (a parent loop
+      -- crashes the client with #132), is dropped from the saved position
+      local parent = _G[pname]
+      local valid = type(parent) == "table" and parent.GetParent
+      local walk = valid and parent
+      while walk and walk ~= frame do
+        walk = walk:GetParent()
+      end
+
+      if valid and not walk then
+        frame:SetParent(parent)
+      else
+        pfUI_config["position"][frame:GetName()]["parent"] = nil
+      end
     end
 
     if pfUI_config["position"][frame:GetName()]["scale"] then
@@ -925,6 +921,23 @@ local color_object_cache = setmetatable({}, {
 })
 function pfUI.api.GetStringColorObject(colorstr)
   return color_object_cache[colorstr]
+end
+
+-- [ GetDispelColor ]
+-- The colour of a dispel type ("Magic", "Curse", ..., "" or nil for none),
+-- made once per type: C_UnitAuras.GetAuraDispelTypeColor builds a new
+-- ColorMixin on every call, and the aura icons ask for one per debuff on
+-- every refresh. The object is shared, so treat it as read-only.
+-- returns a ColorMixin
+local dispel_color_cache = setmetatable({}, {
+  __index = function(t, k)
+    local color = C_UnitAuras.GetAuraDispelTypeColor(k)
+    rawset(t, k, color)
+    return color
+  end
+})
+function pfUI.api.GetDispelColor(dispelType)
+  return dispel_color_cache[dispelType or ""]
 end
 
 -- [ rgbhex ]
@@ -1372,6 +1385,26 @@ function pfUI.api.BarButtonAnchor(button,basename,buttonindex,barsize,formfactor
   return button._anchor
 end
 
+-- [ GetKeybindText ] --
+-- The abbreviated text of the key bound to a command, mouse buttons included.
+-- 'command'    the binding command, as "ACTIONBUTTON1" or "SPELL Frostbolt"
+-- return       the key text, "" when no key is bound
+local mouse_abbrevs = {
+  [KEY_BUTTON3] = "MB3",
+  [KEY_BUTTON4] = "MB4",
+  [KEY_BUTTON5] = "MB5",
+  [KEY_MOUSEWHEELDOWN] = "MWD",
+  [KEY_MOUSEWHEELUP] = "MWU",
+}
+
+function pfUI.api.GetKeybindText(command)
+  local text = GetBindingText(GetBindingKey(command), "KEY_", 1)
+  for name, abbrev in pairs(mouse_abbrevs) do
+    text = text:gsub(name, abbrev)
+  end
+  return text
+end
+
 -- [ MouseIsOverHitRect ] --
 -- Like frame:IsMouseOver(), but tests the frame's hit rect, the area the
 -- engine uses for mouse focus and OnEnter/OnLeave. CreateBackdrop widens
@@ -1384,59 +1417,129 @@ function pfUI.api.MouseIsOverHitRect(frame)
   return frame:IsMouseOver(-top, bottom, left, -right)
 end
 
+-- Sets whether the frame and its descendants pass their mouse motion on.
+-- return  the lowest frame level among them, the frame's hover frame left out
+local function PropagateMouseMotion(frame, propagate)
+  frame:SetPropagateMouseMotion(propagate)
+  local lowest = frame:GetFrameLevel()
+  for _, child in ipairs({ frame:GetChildren() }) do
+    local low = PropagateMouseMotion(child, propagate)
+    if child ~= frame.hover and low < lowest then lowest = low end
+  end
+  return lowest
+end
+
+-- [ Enable Hover ] --
+-- Gives a frame a hover frame, 'frame.hover', that gets OnEnter when the
+-- cursor comes onto the frame, onto one of its children or within 10 px of
+-- it, and OnLeave when the cursor goes. The caller sets those scripts.
+--
+-- The hover frame takes mouse motion only, so clicks go through it. Motion
+-- passes to the next frame under the cursor in draw order, not to the
+-- parent, so each descendant passes its motion down to the hover frame, and
+-- the hover frame sits at the lowest level of the frame and its descendants
+-- (the datatext buttons sit at level 0, under their panel). Setting a level
+-- puts a frame behind the frames already on that level, so it loses ties.
+-- The hover frame passes the motion on too: frames side by side overlap
+-- each other's margins at one level, and a hover frame that ended the chain
+-- could keep the motion from the frame under the cursor.
+--
+-- Call it again whenever the frame gets new children, so they pass their
+-- motion on too.
+-- 'frame'    the frame to watch
+-- 'overlay'  optional: a frame that sits on top of 'frame' without being its
+--            child, and counts as part of it. It passes its motion on too.
+-- return     the hover frame
+function pfUI.api.EnableHover(frame, overlay)
+  local hover = frame.hover
+  if not hover then
+    hover = CreateFrame("Frame", nil, frame)
+    hover:SetAllPoints(frame)
+    hover:SetHitRectInsets(-10, -10, -10, -10)
+    hover:SetMouseClickEnabled(false)
+    hover:SetMouseMotionEnabled(true)
+    hover.parent = frame
+    frame.hover = hover
+  end
+
+  hover:SetFrameLevel(PropagateMouseMotion(frame, true))
+  if overlay then PropagateMouseMotion(overlay, true) end
+  hover:Show()
+  return hover
+end
+
+-- [ Disable Hover ] --
+-- Hides the frame's hover frame, which runs its OnLeave when the cursor is
+-- over it, and stops the frame's descendants passing their motion on.
+-- 'frame'  the frame to stop watching
+function pfUI.api.DisableHover(frame)
+  if not frame.hover then return end
+  frame.hover:Hide()
+  PropagateMouseMotion(frame, false)
+end
+
+local function AutohideReveal(hover)
+  if hover.timer then hover.timer:Cancel() end
+  hover.fade:Stop()
+  hover.parent:SetAlpha(1)
+end
+
+local function AutohideSchedule(hover)
+  if hover.timer then hover.timer:Cancel() end
+  hover.timer = C_Timer.NewTimer(hover.timeout, hover.fadeout)
+end
+
+local function AutohideEnter()
+  AutohideReveal(this)
+end
+
+local function AutohideLeave()
+  if not this.combat then AutohideSchedule(this) end
+end
+
+local function AutohideEvent()
+  if event == "PLAYER_REGEN_DISABLED" then
+    this.combat = true
+    AutohideReveal(this)
+  else
+    this.combat = nil
+    if not this:IsMouseMotionFocus() then AutohideSchedule(this) end
+  end
+end
+
 -- [ Enable Autohide ] --
--- 'frame'  the frame that should be hidden
+-- Fades the frame out once the cursor has been away from it for 'timeout'
+-- seconds, watched by its hover frame (see EnableHover). Call it again
+-- whenever the frame gets new children.
+-- 'frame'    the frame that should be hidden
+-- 'timeout'  seconds the cursor has to be away before the frame fades
+-- 'combat'   keep the frame shown while in combat
 function pfUI.api.EnableAutohide(frame, timeout, combat)
   if not frame then return end
-  local timeout = timeout
 
-  frame.hover = frame.hover or CreateFrame("Frame", frame:GetName() .. "Autohide", frame)
-  frame.hover:SetParent(frame)
-  frame.hover:SetAllPoints(frame)
-  frame.hover.parent = frame
-  frame.hover:Show()
+  local hover = pfUI.api.EnableHover(frame)
+  if not hover.fade then
+    hover:SetScript("OnEnter", AutohideEnter)
+    hover:SetScript("OnLeave", AutohideLeave)
+    hover:SetScript("OnEvent", AutohideEvent)
+    hover.fadeout = function() hover.fade:Play() end
 
-  if not frame.hover.fade then
-    frame.hover.fade = frame:CreateAnimationGroup()
-    frame.hover.fade:SetToFinalAlpha(true)
-    local fade = frame.hover.fade:CreateAnimation("Alpha")
+    hover.fade = frame:CreateAnimationGroup()
+    hover.fade:SetToFinalAlpha(true)
+    local fade = hover.fade:CreateAnimation("Alpha")
     fade:SetChange(-1)
     fade:SetDuration(1)
   end
+  hover.timeout = timeout
 
+  hover:UnregisterAllEvents()
+  hover.combat = nil
   if combat then
-    frame.hover:RegisterEvent("PLAYER_REGEN_ENABLED")
-    frame.hover:RegisterEvent("PLAYER_REGEN_DISABLED")
-    frame.hover:SetScript("OnEvent", function()
-      if event == "PLAYER_REGEN_DISABLED" then
-        this.fade:Stop()
-        this.parent:SetAlpha(1)
-        this.activeTo = "keep"
-      elseif event == "PLAYER_REGEN_ENABLED" then
-        this.activeTo = GetTime() + timeout
-      end
-    end)
+    hover:RegisterEvent("PLAYER_REGEN_ENABLED")
+    hover:RegisterEvent("PLAYER_REGEN_DISABLED")
   end
 
-  frame.hover:SetScript("OnUpdate", function()
-    -- throttle to 0.05s
-    if (this.tick or 0) > GetTime() then return end
-    this.tick = GetTime() + 0.05
-
-    if this.activeTo == "keep" then return end
-
-    if this:IsMouseOver(10, -10, -10, 10) then
-      this.activeTo = GetTime() + timeout
-      this.fade:Stop()
-      this.parent:SetAlpha(1)
-    elseif this.activeTo then
-      if this.activeTo < GetTime() and this.parent:GetAlpha() > 0 and not this.fade:IsPlaying() then
-        this.fade:Play()
-      end
-    else
-      this.activeTo = GetTime() + timeout
-    end
-  end)
+  if not hover:IsMouseMotionFocus() then AutohideSchedule(hover) end
 end
 
 -- [ Disable Autohide ] --
@@ -1445,11 +1548,11 @@ function pfUI.api.DisableAutohide(frame)
   if not frame then return end
   if not frame.hover then return end
 
-  frame.hover:SetScript("OnEvent", nil)
-  frame.hover:SetScript("OnUpdate", nil)
-  frame.hover:Hide()
-  frame.hover.fade:Stop()
-  frame:SetAlpha(1)
+  -- hiding leaves the hover frame, and its OnLeave schedules a fade,
+  -- which the reveal right after cancels
+  frame.hover:UnregisterAllEvents()
+  pfUI.api.DisableHover(frame)
+  AutohideReveal(frame.hover)
 end
 
 -- [ GetColorGradient ] --

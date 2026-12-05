@@ -8,6 +8,7 @@ pfUI:RegisterModule("unlock", function ()
     { "pfRaid",           40,   5 },
     { "pfRaidPet",        40,   5 },
     { "pfGroup",          4       },
+    { "pfBoss",           5       },
     { "pfLootRollFrame",  4       },
   }
 
@@ -19,82 +20,121 @@ pfUI:RegisterModule("unlock", function ()
   local spanframe = CreateFrame("Frame", "pfUnlockSelector", UIParent)
   spanframe:Hide()
 
-  -- frame labels and their config section relation
+  -- the config page of each frame label (the page ids of gui_pages.lua),
+  -- with the variant it shows where the page has several
   local frame_configs = {
     -- unitframes
-    ["Player"]             = { T["Unit Frames"], T["Player"] },
-    ["Target"]             = { T["Unit Frames"], TARGET },
-    ["TargetTarget"]       = { T["Unit Frames"], T["Target-Target"] },
-    ["TargetTargetTarget"] = { T["Unit Frames"], T["Target-Target-Target"] },
-    ["Pet"]                = { T["Unit Frames"], PET },
-    ["PetTarget"]          = { T["Unit Frames"], T["Pet-Target"] },
-    ["Focus"]              = { T["Unit Frames"], T["Focus"] },
+    ["Player"]             = { "unitframes.frames", "player" },
+    ["Target"]             = { "unitframes.frames", "target" },
+    ["TargetTarget"]       = { "unitframes.frames", "ttarget" },
+    ["TargetTargetTarget"] = { "unitframes.frames", "tttarget" },
+    ["Pet"]                = { "unitframes.frames", "pet" },
+    ["PetTarget"]          = { "unitframes.frames", "ptarget" },
+    ["Focus"]              = { "unitframes.frames", "focus" },
+    ["Boss%d"]             = { "unitframes.frames", "boss" },
 
     -- combopoints
-    ["Combo%d"]       = { T["Unit Frames"], T["General"] },
+    ["Combo%d"]       = { "unitframes.frames", "target" },
+
+    -- combat
+    ["SwingTimerMainhand"] = "combat.swingtimer",
+    ["SwingTimerRanged"]   = "combat.swingtimer",
+    ["MarkTracking"]       = "combat.marktracking",
+    ["ReactiveIndicator"]  = "combat.reactive",
+    ["SpellQueue"]         = "combat.nampower",
 
     -- groupframes
-    ["Raid%d"]        = { T["Group Frames"], RAID },
-    ["Raid%d%d"]      = { T["Group Frames"], RAID },
-    ["RaidPet%d"]     = { T["Group Frames"], T["Raid-Pet"] },
-    ["RaidPet%d%d"]   = { T["Group Frames"], T["Raid-Pet"] },
-    ["Group%d"]       = { T["Group Frames"], GROUP },
-    ["Party%dTarget"] = { T["Group Frames"], T["Group-Target"] },
-    ["PartyPet%d"]    = { T["Group Frames"], T["Group-Pet"] },
+    ["Raid%d"]        = { "unitframes.frames", "raid" },
+    ["Raid%d%d"]      = { "unitframes.frames", "raid" },
+    ["RaidPet%d"]     = { "unitframes.frames", "raidpet" },
+    ["RaidPet%d%d"]   = { "unitframes.frames", "raidpet" },
+    ["Group%d"]       = { "unitframes.frames", "group" },
+    ["Party%dTarget"] = { "unitframes.frames", "grouptarget" },
+    ["PartyPet%d"]    = { "unitframes.frames", "grouppet" },
 
     -- chat
-    ["ChatLeft"]      = { CHAT_LABEL, nil },
-    ["ChatRight"]     = { CHAT_LABEL, nil },
-    ["ChatInputBox"]  = { CHAT_LABEL, nil },
+    ["ChatLeft"]      = "chat",
+    ["ChatRight"]     = "chat",
+    ["ChatInputBox"]  = "chat",
 
     -- loot
-    ["LootRollFrame%d"] = { LOOT, nil },
+    ["LootRollFrame%d"] = "loot",
 
     -- panel
-    ["PanelLeft"]        = { T["Panel"], T["General"] },
-    ["PanelRight"]       = { T["Panel"], T["General"] },
-    ["PanelMinimap"]     = { T["Panel"], T["General"] },
-    ["PanelMicroButton"] = { T["Panel"], T["General"] },
+    ["PanelLeft"]        = "panel",
+    ["PanelRight"]       = "panel",
+    ["PanelMinimap"]     = "panel",
+    ["PanelMicroButton"] = "panel",
 
     -- actionbar
-    ["ActionBarMain"]        = { T["Actionbar"], T["Main Actionbar"]},
-    ["ActionBarPaging"]      = { T["Actionbar"], T["Paging Actionbar"]},
-    ["ActionBarRight"]       = { T["Actionbar"], T["Right Actionbar"]},
-    ["ActionBarVertical"]    = { T["Actionbar"], T["Vertical Actionbar"]},
-    ["ActionBarLeft"]        = { T["Actionbar"], T["Left Actionbar"]},
-    ["ActionBarTop"]         = { T["Actionbar"], T["Top Actionbar"]},
-    ["ActionBarStanceBar1"]  = { T["Actionbar"], T["Stance Bar 1"]},
-    ["ActionBarStanceBar2"]  = { T["Actionbar"], T["Stance Bar 2"]},
-    ["ActionBarStanceBar3"]  = { T["Actionbar"], T["Stance Bar 3"]},
-    ["ActionBarStanceBar4"]  = { T["Actionbar"], T["Stance Bar 4"]},
-    ["ActionBarStances"]     = { T["Actionbar"], T["Stance/Shapeshift Actionbar"]},
-    ["ActionBarPet"]         = { T["Actionbar"], T["Pet Actionbar"]},
+    ["ActionBarMain"]        = { "actionbar.bars", "bar1" },
+    ["ActionBarPaging"]      = { "actionbar.bars", "bar2" },
+    ["ActionBarRight"]       = { "actionbar.bars", "bar3" },
+    ["ActionBarVertical"]    = { "actionbar.bars", "bar4" },
+    ["ActionBarLeft"]        = { "actionbar.bars", "bar5" },
+    ["ActionBarTop"]         = { "actionbar.bars", "bar6" },
+    ["ActionBarStanceBar1"]  = { "actionbar.bars", "bar7" },
+    ["ActionBarStanceBar2"]  = { "actionbar.bars", "bar8" },
+    ["ActionBarStanceBar3"]  = { "actionbar.bars", "bar9" },
+    ["ActionBarStanceBar4"]  = { "actionbar.bars", "bar10" },
+    ["ActionBarStances"]     = { "actionbar.bars", "bar11" },
+    ["ActionBarPet"]         = { "actionbar.bars", "bar12" },
 
     -- castbar
-    ["TargetCastbar"]  = { T["Castbar"], nil },
-    ["PlayerCastbar"]  = { T["Castbar"], nil },
-    ["FocusCastbar"]   = { T["Castbar"], nil },
+    ["TargetCastbar"]  = { "castbar.bars", "target" },
+    ["PlayerCastbar"]  = { "castbar.bars", "player" },
+    ["FocusCastbar"]   = { "castbar.bars", "focus" },
 
     -- minimap
-    ["Minimap"]        = { MINIMAP_LABEL, MINIMAP_LABEL },
-    ["UITracking"]     = { MINIMAP_LABEL, MINIMAP_LABEL },
+    ["Minimap"]        = "minimap.minimap",
+    ["UITracking"]     = "minimap.minimap",
 
     -- buffs
-    ["BuffFrame"]      = { T["Buffs"], T["Buff/Debuff Icons"] },
-    ["DebuffFrame"]    = { T["Buffs"], T["Buff/Debuff Icons"] },
+    ["BuffFrame"]      = "buffs.icons",
+    ["DebuffFrame"]    = "buffs.icons",
 
     -- buffbars
-    ["PlayerBuffBar"]   = { T["Buffs"], T["Player Buff Bar"] },
-    ["PlayerDebuffBar"] = { T["Buffs"], T["Player Debuff Bar"] },
-    ["TargetDebuffBar"] = { T["Buffs"], T["Target Debuff Bar"] },
+    ["PlayerBuffBar"]   = { "buffs.bars", "pbuff" },
+    ["PlayerDebuffBar"] = { "buffs.bars", "pdebuff" },
+    ["TargetDebuffBar"] = { "buffs.bars", "tdebuff" },
   }
 
-  local function GetFrames()
-    -- Return frames based on Ctrl and Shift state
-    -- 'this'   [frame]       the base frame
-    -- return   [list]        all frames that should be selected
+  -- A frame with an attachTo frame stays anchored to it, and moves with it,
+  -- until the frame gets a position of its own.
+  local function IsAttached(frame)
+    local position = C.position[frame:GetName()]
+    return frame.attachTo and not (position and position.xpos)
+  end
 
-    local frame = this.frame
+  -- the frame that moves a frame: the end of its chain of attached frames
+  local function GetRoot(frame)
+    while IsAttached(frame) do frame = frame.attachTo end
+    return frame
+  end
+
+  -- the frames attached, directly or through others, to a frame of the list
+  local function GetAttached(frames)
+    local attached = {}
+    for _, movable in pairs(pfUI.movables) do
+      if IsAttached(movable) then
+        local root = GetRoot(movable)
+        for _, frame in pairs(frames) do
+          if frame == root then
+            table.insert(attached, movable)
+            break
+          end
+        end
+      end
+    end
+    return attached
+  end
+
+  local function GetFrames(frame)
+    -- Return frames based on Ctrl and Shift state
+    -- 'frame'  [frame]       the base frame
+    -- return   [list]        all frames that should be selected
+    -- Attached frames are left out: they follow the frame they attach to.
+
     local frames = { frame }
 
     if IsShiftKeyDown() or IsControlKeyDown() then
@@ -105,8 +145,9 @@ pfUI:RegisterModule("unlock", function ()
         if fid and strsub(frame:GetName(),0,len) == cluster[1] then
           if IsShiftKeyDown() and cluster[2] then
             for i = 1, cluster[2] do
-              if _G[cluster[1] .. i] ~= frame then
-                table.insert(frames, _G[cluster[1] .. i])
+              local member = _G[cluster[1] .. i]
+              if member and member ~= frame and not IsAttached(member) then
+                table.insert(frames, member)
               end
             end
           elseif IsControlKeyDown() and cluster[3] then
@@ -118,8 +159,9 @@ pfUI:RegisterModule("unlock", function ()
             end
 
             for i = b, b + cluster[3] - 1 do
-              if _G[cluster[1] .. i] ~= frame then
-                table.insert(frames, _G[cluster[1] .. i])
+              local member = _G[cluster[1] .. i]
+              if member and member ~= frame and not IsAttached(member) then
+                table.insert(frames, member)
               end
             end
           end
@@ -194,25 +236,16 @@ pfUI:RegisterModule("unlock", function ()
     return grid
   end
 
-  local function GetConfigTable(dlabel)
-    local cat, conf = nil, nil
-    for label, config in pairs(frame_configs) do
+  -- the id of the config page of a frame label
+  local function GetConfigPage(dlabel)
+    local page
+    for label, id in pairs(frame_configs) do
       if string.gsub(dlabel, label, "") == "" then
-        cat, conf = config[1], config[2]
+        page = id
       end
     end
 
-    return cat, conf
-  end
-
-  local function OpenConfigDialog(category, view)
-    pfUI.gui:Show()
-
-    if not pfUI.gui.frames[category] then return end
-    pfUI.gui.frames[category]:Click()
-
-    if not view or not pfUI.gui.frames[category][view] then return end
-    pfUI.gui.frames[category][view]:Click()
+    return page
   end
 
   local function UpdateDockValues()
@@ -261,8 +294,7 @@ pfUI:RegisterModule("unlock", function ()
     dock.anchor:GenerateMenu()
 
     -- update config button
-    local cat, conf = GetConfigTable(drag.label)
-    if cat then
+    if GetConfigPage(drag.label) then
       dock.config:Enable()
     else
       dock.config:Disable()
@@ -287,12 +319,23 @@ pfUI:RegisterModule("unlock", function ()
     end
   end
 
+  -- the frames that a scroll, drag or reset on a frame acts on, and the
+  -- attached frames that follow them
+  local function GetSelection(frame)
+    local selection = GetFrames(frame)
+    return selection, GetAttached(selection)
+  end
+
   local function DraggerOnMouseWheel()
-    local frame = this.frame
+    local frame = GetRoot(this.frame)
     local scale = round(frame:GetScale() + arg1/10, 1)
 
-    pfUI.unlock.selection = GetFrames()
-    for id, frame in pairs(pfUI.unlock.selection) do
+    local selection, attached = GetSelection(frame)
+    pfUI.unlock.selection = selection
+    for _, frame in pairs(selection) do
+      SaveScale(frame, scale)
+    end
+    for _, frame in pairs(attached) do
       SaveScale(frame, scale)
     end
 
@@ -307,13 +350,21 @@ pfUI:RegisterModule("unlock", function ()
   end
 
   local function DraggerOnDragStart()
-    local frame = this.frame
+    -- an attached frame drags the frames it is attached to, or with Alt
+    -- splits off to a position of its own
+    local frame = IsAltKeyDown() and this.frame or GetRoot(this.frame)
 
-    pfUI.unlock.selection = GetFrames()
+    local selection, attached = GetSelection(frame)
+    pfUI.unlock.selection = selection
+    pfUI.unlock.attached = attached
+    pfUI.unlock.dragged = frame
 
-    for id, frame in pairs(pfUI.unlock.selection) do
+    for _, frame in pairs(selection) do
       frame:StartMoving()
       frame:StopMovingOrSizing()
+      frame.drag.backdrop:SetBackdropBorderColor(.2,1,.8,1)
+    end
+    for _, frame in pairs(attached) do
       frame.drag.backdrop:SetBackdropBorderColor(.2,1,.8,1)
     end
 
@@ -325,8 +376,7 @@ pfUI:RegisterModule("unlock", function ()
   end
 
   local function DraggerOnDragStop()
-    local frame = this.frame
-    local name = this.fname
+    local frame = pfUI.unlock.dragged
 
     frame:StopMovingOrSizing()
 
@@ -335,20 +385,20 @@ pfUI:RegisterModule("unlock", function ()
     local diffxpos = frame.oldPos[1] - xpos
     local diffypos = frame.oldPos[2] - ypos
 
-    for id, frame in pairs(pfUI.unlock.selection) do
-      frame:SetParent("UIParent")
-      if frame:GetName() ~= name then
-        local anchor, _, _, xpos, ypos = frame:GetPoint()
-        frame:SetPoint(anchor or "TOPLEFT", xpos - diffxpos, ypos - diffypos)
+    for _, other in pairs(pfUI.unlock.selection) do
+      other:SetParent("UIParent")
+      if other ~= frame then
+        local anchor, _, _, xpos, ypos = other:GetPoint()
+        other:SetPoint(anchor or "TOPLEFT", xpos - diffxpos, ypos - diffypos)
       end
     end
 
-    -- detect best anchor
+    -- detect best anchor, over the attached frames too
     local bestanchor = "TOPLEFT"
     local left, top, right, bottom
     spanframe:ClearAllPoints()
 
-    for id, frame in pairs(pfUI.unlock.selection) do
+    local function Span(frame)
       if not left or frame:GetLeft() < left then
         spanframe:SetPoint("LEFT", frame, "LEFT", 0, 0)
         left = frame:GetLeft()
@@ -366,15 +416,20 @@ pfUI:RegisterModule("unlock", function ()
         spanframe:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
       end
     end
+    for _, frame in pairs(pfUI.unlock.selection) do Span(frame) end
+    for _, frame in pairs(pfUI.unlock.attached) do Span(frame) end
     bestanchor = GetBestAnchor(spanframe)
 
     -- save all frame positions
-    for id, frame in pairs(pfUI.unlock.selection) do
+    for _, frame in pairs(pfUI.unlock.selection) do
       CreateBackdrop(frame.drag, nil, nil, .8)
       local anchor, x, y = ConvertFrameAnchor(frame, bestanchor)
       frame:ClearAllPoints()
       frame:SetPoint(anchor, UIParent, anchor, x, y)
       SavePosition(frame)
+    end
+    for _, frame in pairs(pfUI.unlock.attached) do
+      CreateBackdrop(frame.drag, nil, nil, .8)
     end
 
     this.backdrop:SetBackdropBorderColor(1,1,1,1)
@@ -391,13 +446,17 @@ pfUI:RegisterModule("unlock", function ()
       end
       return
     elseif arg1 == "MiddleButton" then
-      -- reset positions of dragger and all connected frames
-      pfUI.unlock.selection = GetFrames()
-      for id, frame in pairs(pfUI.unlock.selection) do
-        pfUI_config["position"][frame:GetName()] = nil
-        UpdateMovable(frame)
+      -- reset positions of dragger and all connected frames; a split-off
+      -- frame goes back to the frame it is attached to
+      local selection, attached = GetSelection(GetRoot(this.frame))
+      pfUI.unlock.selection = selection
+      for _, list in pairs({ selection, attached }) do
+        for _, frame in pairs(list) do
+          pfUI_config["position"][frame:GetName()] = nil
+          UpdateMovable(frame)
 
-        if frame.OnMove then frame:OnMove() end
+          if frame.OnMove then frame:OnMove() end
+        end
       end
       UpdateDockValues()
     end
@@ -468,6 +527,7 @@ pfUI:RegisterModule("unlock", function ()
   table.insert(UISpecialFrames, "pfUnlock")
   pfUI.unlock = CreateFrame("Button", "pfUnlock", UIParent)
   pfUI.unlock.selection = {}
+  pfUI.unlock.attached = {}
   pfUI.unlock:Hide()
   pfUI.unlock:SetAllPoints(WorldFrame)
   pfUI.unlock:SetFrameStrata("BACKGROUND")
@@ -493,8 +553,8 @@ pfUI:RegisterModule("unlock", function ()
     -- lift the range and offline fade while unlocked
     pfUI.uf:UpdateAllVisibility()
 
-    local txt = T["Unlock Mode allows you to move, scale and reset frames:\n\n|cff33ffcc[Left Click]|r Drag Frame\n|cff33ffcc[Middle Click]|r Reset Frame\n|cff33ffcc[Right Click]|r Option Box\n\nHold |cff33ffcc[Shift]|r to select all frames of the same kind\nHold |cff33ffcc[Ctrl]|r to select all frames of the same group\n\n|cff33ffcc[Scroll]|r to change the scale of a frame\n\n|cff33ffcc[Click]|r on an empty area or press |cff33ffcc[Esc]|r to exit\n"]
-    CreateInfoBox(txt, 15, pfUI.unlock, 180)
+    local txt = T["Unlock Mode allows you to move, scale and reset frames:\n\n|cff33ffcc[Left Click]|r Drag Frame\n|cff33ffcc[Middle Click]|r Reset Frame\n|cff33ffcc[Right Click]|r Option Box\n\nHold |cff33ffcc[Shift]|r to select all frames of the same kind\nHold |cff33ffcc[Ctrl]|r to select all frames of the same group\nHold |cff33ffcc[Alt]|r to split a frame off its stack\n\n|cff33ffcc[Scroll]|r to change the scale of a frame\n\n|cff33ffcc[Click]|r on an empty area or press |cff33ffcc[Esc]|r to exit\n"]
+    CreateInfoBox(txt, 15, pfUI.unlock, 195)
     pfUI.gui:Hide()
   end)
 
@@ -748,8 +808,12 @@ pfUI:RegisterModule("unlock", function ()
   pfUI.unlock.dock.config:SetPoint("BOTTOMRIGHT", -5, 5)
   pfUI.unlock.dock.config:SetText(T["Configure"])
   pfUI.unlock.dock.config:SetScript("OnClick", function()
-    local cat, conf = GetConfigTable(pfUI.unlock.dock.parent.label)
-    if cat then OpenConfigDialog(cat, conf) end
+    local page = GetConfigPage(pfUI.unlock.dock.parent.label)
+    if type(page) == "table" then
+      pfUI.gui:OpenPage(page[1], page[2])
+    elseif page then
+      pfUI.gui:OpenPage(page)
+    end
   end)
   SkinButton(pfUI.unlock.dock.config,.2,1,.8)
 end)
