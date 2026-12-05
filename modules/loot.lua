@@ -379,9 +379,21 @@ pfUI:RegisterModule("loot", function ()
           maxrarity = math.max(maxrarity, quality)
           maxwidth = math.max(maxwidth, slot.name:GetStringWidth())
 
+          local moved = slot:GetID() ~= id
           slot:SetID(id)
           if slot.SetSlot then
             slot:SetSlot(id)
+          end
+
+          -- A hovered slot that takes the next item (the one shown there was looted) shows
+          -- that item's tooltip instead of keeping the looted one's.
+          if moved and GameTooltip:IsOwned(slot) then
+            if LootSlotIsItem(id) then
+              GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
+              GameTooltip:SetLootItem(id)
+            else
+              GameTooltip:Hide()
+            end
           end
 
           slot:Enable()
