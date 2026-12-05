@@ -64,7 +64,9 @@ pfUI:RegisterModule("questitem", function ()
       quest = string.format("%s |cffaaaaaa[%s/%s]", quest, have, entry.count)
     end
 
-    if replace then
+    -- An item no quest in the log asks for (a starter, a tool, a finished quest's item) keeps the
+    -- plain "Quest Item" line instead of "Quest Item: Unknown".
+    if replace and entry then
       _G[frame:GetName().."TextLeft2"]:SetText("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest)
       _G[frame:GetName().."TextLeft2"]:SetTextColor(color.r, color.g, color.b)
     elseif quest ~= UNKNOWN then
