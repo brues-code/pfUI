@@ -36,7 +36,7 @@ pfUI:RegisterModule("castbar", function ()
     if not cb.showtimer then return end
     local prefix = ""
     if cb.delay > 0 then
-      prefix = "|cffffaaaa" .. (cb.isChannel and "-" or "+") .. formatter:FormatNumber(cb.delay) .. " |r "
+      prefix = "|cffffaaaa" .. (cb.isChannel and "-" or "+") .. elapsedFormatter:FormatNumber(cb.delay) .. " |r "
     end
     cb.timer:SetTextFormat(prefix .. "{} / {}", cb.isChannel and channelText or castText)
     cb.timer:Enable()
