@@ -325,6 +325,16 @@ pfUI:RegisterModule("loot", function ()
     pfUI.loot:RemoveMasterlootMenus()
   end
 
+  -- shows the tooltip of the item in a row; coin has none, so it returns nil
+  local function ShowSlotTooltip(slot)
+    if not LootSlotIsItem(slot:GetID()) then return end
+    GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
+    GameTooltip:SetLootItem(slot:GetID())
+    return true
+  end
+
+  -- Fills one row per loot slot that is not yet taken. It runs when the window
+  -- opens and, with autoresize, after each taken slot, so the rows below move up.
   pfUI.loot.slots = {}
   function pfUI.loot:UpdateLootFrame()
     if C.loot.mousecursor == "1" then
@@ -339,16 +349,11 @@ pfUI:RegisterModule("loot", function ()
 
     if items > 0 then
       local real = 0
-      for i=1, items do
-        local texture, item, quantity, quality, locked = GetLootSlotInfo(i)
-        if texture then real = real + 1 end
-      end
-
-      local slotid = 1
-      for id=0, items do
-        if GetLootSlotInfo(id) then
-          local slot = pfUI.loot.slots[slotid] or pfUI.loot:CreateSlot(slotid)
-          local texture, item, quantity, quality, locked = GetLootSlotInfo(id)
+      for id=1, items do
+        local texture, item, quantity, quality = GetLootSlotInfo(id)
+        if texture then
+          real = real + 1
+          local slot = pfUI.loot.slots[real] or pfUI.loot:CreateSlot(real)
           local color = ITEM_QUALITY_COLORS[quality]
 
           if(LootSlotIsCoin(id)) then
@@ -379,21 +384,25 @@ pfUI:RegisterModule("loot", function ()
           maxrarity = math.max(maxrarity, quality)
           maxwidth = math.max(maxwidth, slot.name:GetStringWidth())
 
+          local moved = slot:GetID() ~= id
           slot:SetID(id)
           if slot.SetSlot then
             slot:SetSlot(id)
           end
 
+          -- A hovered slot that takes the next item (the one shown there was looted) shows
+          -- that item's tooltip instead of keeping the looted one's.
+          if moved and GameTooltip:IsOwned(slot) and not ShowSlotTooltip(slot) then
+            GameTooltip:Hide()
+          end
+
           slot:Enable()
           slot:Show()
-          slotid = slotid + 1
         end
+      end
 
-        for i=real+1, GetNumLootItems() do
-          if pfUI.loot.slots[i] then
-            pfUI.loot.slots[i]:Hide()
-          end
-        end
+      for i=real+1, table.getn(pfUI.loot.slots) do
+        pfUI.loot.slots[i]:Hide()
       end
 
       local color = ITEM_QUALITY_COLORS[maxrarity]
@@ -405,7 +414,7 @@ pfUI:RegisterModule("loot", function ()
         CreateBackdropShadow(pfUI.loot)
         pfUI.loot.backdrop:SetBackdropBorderColor(color.r, color.g, color.b, 1)
       end
-      pfUI.loot:SetHeight(math.max((real*22)+4*border), 20)
+      pfUI.loot:SetHeight(math.max((real*22)+4*border, 20))
       pfUI.loot:SetWidth(maxwidth + 22 + 8*border)
     end
   end
@@ -455,9 +464,7 @@ pfUI:RegisterModule("loot", function ()
     end)
 
     frame:SetScript("OnEnter", function()
-      if ( LootSlotIsItem(this:GetID()) ) then
-        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-        GameTooltip:SetLootItem(this:GetID())
+      if ShowSlotTooltip(this) then
         CursorUpdate()
       end
       if this.hover then
@@ -472,12 +479,6 @@ pfUI:RegisterModule("loot", function ()
         this.hover:Hide()
       end
     end)
-
-    if C.loot.autoresize == "1" then
-      frame:SetScript("OnUpdate", function()
-        pfUI.loot:UpdateLootFrame()
-      end)
-    end
 
     frame.ficon = CreateFrame("Frame", "pfLootButtonIcon", frame)
     frame.ficon:SetHeight(frame:GetHeight() - 2*border)
@@ -556,10 +557,16 @@ pfUI:RegisterModule("loot", function ()
       pfUI.loot:UpdateLootFrame()
     end
 
-    if event == "LOOT_SLOT_CLEARED" and arg1 then
-      if not this:IsShown() then return end
-      if not pfUI.loot.slots[arg1] then return end
-      pfUI.loot.slots[arg1]:Hide()
+    -- The client empties the slot before this event, so a rebuild no longer
+    -- shows it. arg1 is the loot slot, not the row: rows skip taken slots.
+    if event == "LOOT_SLOT_CLEARED" and this:IsShown() then
+      if C.loot.autoresize == "1" then
+        pfUI.loot:UpdateLootFrame()
+      else
+        for _, slot in ipairs(this.slots) do
+          if slot:GetID() == arg1 then slot:Hide() end
+        end
+      end
     end
 
     if event == "LOOT_CLOSED" then
