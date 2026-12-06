@@ -152,7 +152,7 @@ pfUI:RegisterModule("nameplates", function ()
     cfg.friendclassnamec = N.friendclassnamec == "1"
     -- the plate castbars' text bindings hold this formatter, so they pick the
     -- change up on their next tick
-    if C.unitframes.castbardecimals == "1" then
+    if C.unitframes.castbardecimalscur == "1" then
       castFormatter:SetBreakpoints({ { threshold = 0, step = .1, rounding = Enum.NumericRuleFormatRounding.Down, format = "%.1f" } })
     else
       castFormatter:SetBreakpoints({ { threshold = 0, format = "%.2f" } })
