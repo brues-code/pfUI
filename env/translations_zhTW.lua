@@ -892,6 +892,7 @@ pfUI_translation["zhTW"] = {
   ["Show Inactive Tracking"] = "顯示已啟動的追蹤圖示",
   ["Show In Combat"] = nil,
   ["Show Item Count Text"] = nil,
+  ["Show Item Icons"] = nil,
   ["Show Item IDs"] = nil,
   ["Show Items On Mouseover"] = "滑鼠懸停顯示物品",
   ["Show Lag"] = nil,

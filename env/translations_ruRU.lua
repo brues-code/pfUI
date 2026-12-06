@@ -892,6 +892,7 @@ pfUI_translation["ruRU"] = {
   ["Show Inactive Tracking"] = "Показывать неактивные значки отслеживания",
   ["Show In Combat"] = "Показывать в бою",
   ["Show Item Count Text"] = "Показывать текст количества предметов",
+  ["Show Item Icons"] = nil,
   ["Show Item IDs"] = "Показывать ID предметов",
   ["Show Items On Mouseover"] = "Показывать подсказку предмета при наведении",
   ["Show Lag"] = "Показывать задержку",

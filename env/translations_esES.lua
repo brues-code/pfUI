@@ -892,6 +892,7 @@ pfUI_translation["esES"] = {
   ["Show Inactive Tracking"] = "Mostrar rastreo inactivo",
   ["Show In Combat"] = nil,
   ["Show Item Count Text"] = "Mostrar texto de recuento de objetos",
+  ["Show Item Icons"] = nil,
   ["Show Item IDs"] = "Mostrar los IDs de los objetos",
   ["Show Items On Mouseover"] = "Mostrar objetos al pasar el puntero",
   ["Show Lag"] = "Mostrar latencia",

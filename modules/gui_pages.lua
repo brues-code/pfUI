@@ -2051,6 +2051,7 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
     p:Checkbox(T["Hide Channel Names"], C.chat.text, "channelnumonly", nop)
     p:Checkbox(T["Enable Chat History"], C.chat.text, "history")
     p:Checkbox(T["Show Items On Mouseover"], C.chat.text, "mouseover")
+    p:Checkbox(T["Show Item Icons"], C.chat.text, "itemicons", nop)
     p:Checkbox(T["Enable URL Detection"], C.chat.text, "detecturl", nop)
     p:Checkbox(T["Generate Playerlinks"], C.chat.text, "playerlinks")
 

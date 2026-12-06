@@ -760,6 +760,31 @@ pfUI:RegisterModule("chat", function ()
     return left .. icon .. color .. "|Hplayer:" .. name .. "|h" .. color .. real .. "|h|r" .. suffix .. right
   end
 
+  -- an item icon sized to the font, its border cropped
+  local function ItemIconMarkup(icon)
+    return CreateTextureMarkup(icon, 64, 64, 0, 0, 5/64, 59/64, 5/64, 59/64)
+  end
+  local unknownItemIcon = ItemIconMarkup("Interface\\Icons\\INV_Misc_QuestionMark")
+
+  -- [ AddItemIcon ]
+  -- The gsub callback for the start of an item link (its colour and item ID):
+  -- the item's icon in front of it. Each start is built once and reused, so
+  -- a link seen again makes no new strings. An item the client has not
+  -- cached shows a question mark, left out of the reuse so the icon shows
+  -- once the item is known.
+  local itemLinkStarts = {}
+  local function AddItemIcon(start, id)
+    local cached = itemLinkStarts[start]
+    if cached then return cached end
+    local icon = C_Item.GetItemIconByID(tonumber(id))
+    if not icon then
+      return unknownItemIcon .. start
+    end
+    cached = ItemIconMarkup(icon) .. start
+    itemLinkStarts[start] = cached
+    return cached
+  end
+
   -- the timestamp of the current second
   local stampTime, stamp
 
@@ -795,6 +820,11 @@ pfUI:RegisterModule("chat", function ()
       text = gsub(text, "{CLINK:enchant:(%x+):([%d-]-):([^}]-)}", "|c%1|Henchant:%2|h[%3]|h|r")
       text = gsub(text, "{CLINK:spell:(%x+):([%d-]-):([^}]-)}", "|c%1|Hspell:%2|h[%3]|h|r")
       text = gsub(text, "{CLINK:quest:(%x+):([%d-]-):([%d-]-):([^}]-)}", "|c%1|Hquest:%2:%3|h[%4]|h|r")
+    end
+
+    -- put each item's icon in front of its link
+    if C.chat.text.itemicons == "1" and text:find("|Hitem:", 1, true) then
+      text = gsub(text, "(|c%x%x%x%x%x%x%x%x|Hitem:(%d+))", AddItemIcon)
     end
 
     -- detect urls; every pattern needs a dot between name characters or a "://"

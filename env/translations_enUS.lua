@@ -900,6 +900,7 @@ pfUI_translation["enUS"] = {
   ["Show Inactive Tracking"] = nil,
   ["Show In Combat"] = nil,
   ["Show Item Count Text"] = nil,
+  ["Show Item Icons"] = nil,
   ["Show Item IDs"] = nil,
   ["Show Items On Mouseover"] = nil,
   ["Show Lag"] = nil,

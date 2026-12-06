@@ -892,6 +892,7 @@ pfUI_translation["zhCN"] = {
   ["Show Inactive Tracking"] = "显示已激活的追踪图标",
   ["Show In Combat"] = "战斗中显示",
   ["Show Item Count Text"] = "显示物品计数文本",
+  ["Show Item Icons"] = nil,
   ["Show Item IDs"] = "显示物品IDs",
   ["Show Items On Mouseover"] = "鼠标悬停显示物品",
   ["Show Lag"] = "显示延迟",
