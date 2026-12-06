@@ -42,6 +42,11 @@ pfUI:RegisterModule("questitem", function ()
     if not itemID then return end
     if C.tooltip.questitem.showquest ~= "1" then return end
 
+    -- An item no quest in the log asks for (a starter, a tool, a finished quest's item) keeps the
+    -- plain "Quest Item" line.
+    local entry = requiredItems[itemID]
+    if not entry or not entry.title then return end
+
     -- Replace the existing "Quest Item" line if the tooltip already has one.
     local replace = nil
     if frame and _G[frame:GetName().."TextLeft2"] then
@@ -50,26 +55,18 @@ pfUI:RegisterModule("questitem", function ()
       end
     end
 
-    local entry = requiredItems[itemID]
-    if not entry and not replace then return end
+    local quest = entry.title
+    local color = GetDifficultyColor(entry.level)
 
-    local quest, level = UNKNOWN, 255
-    if entry then quest, level = entry.title, entry.level end
-    if not quest then return end
-
-    local color = GetDifficultyColor(level)
-
-    if C.tooltip.questitem.showcount == "1" and entry and entry.count and entry.count > 0 then
+    if C.tooltip.questitem.showcount == "1" and entry.count and entry.count > 0 then
       local have = C_Item.GetItemCount(itemID) or 0
       quest = string.format("%s |cffaaaaaa[%s/%s]", quest, have, entry.count)
     end
 
-    -- An item no quest in the log asks for (a starter, a tool, a finished quest's item) keeps the
-    -- plain "Quest Item" line instead of "Quest Item: Unknown".
-    if replace and entry then
+    if replace then
       _G[frame:GetName().."TextLeft2"]:SetText("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest)
       _G[frame:GetName().."TextLeft2"]:SetTextColor(color.r, color.g, color.b)
-    elseif quest ~= UNKNOWN then
+    else
       frame:AddLine("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest, color.r, color.g, color.b)
     end
 
