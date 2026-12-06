@@ -254,8 +254,6 @@ pfUI:RegisterModule("autocomplete", function ()
   -- source: Parse(box) gives the text to complete, the cursor in it, the
   -- filter and the slash command; Complete(name, command) gives the text of
   -- the box with the name taken; Offset(box) the x offset of the list.
-  -- The hooks are postcall scripts, which a later SetScript leaves in place.
-  local POSTCALL = LE_SCRIPT_BINDING_TYPE_INTRINSIC_POSTCALL
   local function Attach(box, src, arrows)
     box.pfAutoComplete = src
     box.pfAutoCompleteKeys = {}
@@ -266,9 +264,9 @@ pfUI:RegisterModule("autocomplete", function ()
       elseif owner == self then
         Hide()
       end
-    end, POSTCALL)
-    box:HookScript("OnEditFocusLost", function(self) if owner == self then Hide() end end, POSTCALL)
-    box:HookScript("OnHide", function(self) if owner == self then Hide() end end, POSTCALL)
+    end)
+    box:HookScript("OnEditFocusLost", function(self) if owner == self then Hide() end end)
+    box:HookScript("OnHide", function(self) if owner == self then Hide() end end)
 
     if arrows then
       box:HookScript("OnArrowPressed", function(self, key)
