@@ -1849,6 +1849,14 @@ pfUI:RegisterModule("combatlog", function ()
       sourceEnabled = false;
       forceDestPossessive = true;
     elseif ( event == "UNIT_DIED" or event == "UNIT_DESTROYED" or event == "UNIT_DISSIPATES" ) then
+      local recapID;
+      recapID, unconsciousOnDeath = ...;
+      -- the player's own death is the line that links its death recap
+      if ( destGUID == UnitGUID("player") ) then
+        lineColor = COMBATLOG_DEFAULT_COLORS.unitColoring[COMBATLOG_FILTER_MINE];
+        return C_DeathRecap.GetRecapLink(recapID), lineColor.r, lineColor.g, lineColor.b;
+      end
+
       -- Swap Source with Dest
       sourceName = destName;
       sourceGUID = destGUID;
