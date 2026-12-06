@@ -48,8 +48,7 @@ pfUI:RegisterModule("infight", function ()
   pfUI.infight:SetScript("OnEvent", UpdatePlayer)
 
   pfUI.events:RegisterCallback("aggro:changed", function(_, old, new)
-    local player = UnitGUID("player")
-    if old == player or new == player then UpdateAggro() end
+    if IsPlayerGuid(old) or IsPlayerGuid(new) then UpdateAggro() end
   end, "infight")
 
   pfUI.infight.UpdateConfig = function(self)

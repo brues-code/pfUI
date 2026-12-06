@@ -9,7 +9,6 @@ pfUI:RegisterModule("nameplates", function ()
   local UnitIsPlayer = UnitIsPlayer
   local UnitPlayerControlled = UnitPlayerControlled
   local UnitAffectingCombat = UnitAffectingCombat
-  local UnitIsUnit = UnitIsUnit
   local UnitHealth = UnitHealth
   local UnitHealthMax = UnitHealthMax
   local UnitLevel = UnitLevel
@@ -222,8 +221,7 @@ pfUI:RegisterModule("nameplates", function ()
       local g = UnitGUID("party"..i)
       if g then raidGuidCache[g] = UnitName("party"..i) end
     end
-    local pg = UnitGUID("player")
-    if pg then raidGuidCache[pg] = UnitName("player") end
+    raidGuidCache[UnitGUID("player")] = UnitName("player")
   end
 
   -- ============================================================================
@@ -287,7 +285,7 @@ pfUI:RegisterModule("nameplates", function ()
     local hasTarget = mobTargetGuid and mobTargetGuid ~= NULL_GUID
     local info = castState[guid]
     local isCasting = info and not info.duration:HasExpired()
-    local targetingPlayer = hasTarget and UnitIsUnit(target, "player")
+    local targetingPlayer = IsPlayerGuid(mobTargetGuid)
 
     if targetingPlayer then
       threatMemory[guid] = true

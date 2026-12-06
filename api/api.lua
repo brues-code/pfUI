@@ -103,9 +103,10 @@ function pfUI.api.ScanAuraSlots(unit, filter, buf, max)
 end
 
 -- [ IsPlayerGuid ]
--- Returns whether a GUID or unit token refers to the local player.
--- guid         [string]        A unit GUID (or unitID) to test.
--- return:      [bool]          true if it is the player otherwise "false"
+-- Returns whether a GUID is the local player's. Not a unit token: the
+-- player's GUID is known before addons load, so compare GUIDs with this.
+-- guid         [string]        A unit GUID to test.
+-- return:      [bool]          true if it is the player, otherwise false
 pfUI.api.IsPlayerGuid = _G.IsPlayerGuid
 
 -- [ GetUnbuffedRoster ]
