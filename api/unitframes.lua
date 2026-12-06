@@ -548,9 +548,13 @@ end
 local function NoteAttacker(unit)
   local attacker = UnitGUID(unit)
   if not attacker then return end
+  local old = attacking[attacker]
+  -- a unit that cannot attack the player attacks no friendly unit either
+  -- (a mind-controlled or dueling one can attack the player); most
+  -- UNIT_TARGET in a raid are the raid's own
+  if not old and not UnitCanAttack(attacker, "player") then return end
   local victim = attacker .. "target"
   victim = UnitCanAttack(attacker, victim) and UnitIsFriend(victim, "player") and UnitGUID(victim) or nil
-  local old = attacking[attacker]
   if victim == old then return end
   attacking[attacker] = victim
   if not old or not victim then QueueSight() end
@@ -1651,6 +1655,10 @@ end
 -- the spot, and a roster change or a pull asks for many at once
 local modelbudget = 0
 
+-- Drains run so far: a hidden model that RefreshUnit found in sight is shown
+-- from a later drain than the one that asked (model.showdrain).
+local drains = 0
+
 -- Drain the update flags the events set, then hand a 3D portrait its unit.
 -- A frame that is not on screen keeps its flags; OnShow flushes them.
 local function Flush(frame)
@@ -1704,15 +1712,24 @@ local function Flush(frame)
   end
 
   -- a model takes its unit only once it is on screen, so it waits for this;
-  -- one loads per frame, and the others wait for the next
+  -- one loads per frame, and the others wait for the next. A hidden model
+  -- RefreshUnit found in sight is shown here too, from the drain after the
+  -- one that asked: not in the frame where the client created the unit.
   local model = frame.portrait and frame.portrait.model
-  if model and model.update then
-    if modelbudget > 0 then
+  if model and (model.update or model.showdrain) then
+    if modelbudget > 0 and model.showdrain ~= drains then
       modelbudget = modelbudget - 1
-      model.guid = UnitGUID(model.update)
-      model:SetUnit(model.update)
-      model:SetCamera(0)
-      model.update = nil
+      if model.showdrain then
+        model.showdrain = nil
+        frame.portrait.tex:Hide()
+        model:Show()
+      end
+      if model.update then
+        model.guid = UnitGUID(model.update)
+        model:SetUnit(model.update)
+        model:SetCamera(0)
+        model.update = nil
+      end
     else
       pfUI.uf:QueueUpdate(frame)
     end
@@ -1725,17 +1742,39 @@ end
 -- a closure and a timer, one of each for nearly every unit event in a raid.
 local pending, spare, npending = {}, {}, 0
 
+-- A drain stops once FLUSH_BUDGET ms have passed (one flush always runs): a
+-- raid's event burst flushed in one frame took 9-11 ms. debugprofilestop is
+-- 1.12's millisecond clock; only differences of it are read.
+local FLUSH_BUDGET = 2
+
 local function Drain()
   -- swapped out first: a flush may queue its frame again, which then lands
   -- in the fresh list for the next frame
   local list, count = pending, npending
   pending, spare, npending = spare, list, 0
   modelbudget = 1
+  drains = drains + 1
+  local deadline = debugprofilestop() + FLUSH_BUDGET
   for i = 1, count do
     local frame = list[i]
     list[i] = nil
     -- one frame's error must not strand the rest of the list as queued
     securecallfunction(Flush, frame)
+
+    -- over the budget: the frames not flushed yet (still `queued`) go to the
+    -- front of the pending list, in their order, ahead of the ones queued
+    -- meanwhile, and a drain is scheduled unless one already is
+    if i < count and debugprofilestop() >= deadline then
+      local left = count - i
+      for j = npending, 1, -1 do pending[j + left] = pending[j] end
+      for j = 1, left do
+        pending[j] = list[i + j]
+        list[i + j] = nil
+      end
+      if npending == 0 then RunNextFrame(Drain) end
+      npending = npending + left
+      return
+    end
   end
 end
 
@@ -2462,6 +2501,7 @@ local function ShowPortraitTexture(portrait, unitstr)
 
   portrait.tex:Show()
   portrait.model:Hide()
+  portrait.model.showdrain = nil
 end
 
 -- Animated health bar colors. Each theme is a "Health Bar Color" choice,
@@ -2913,6 +2953,7 @@ function pfUI.uf:RefreshUnit(unit, component)
     if C.unitframes.portraitstyle ~= "3d" then
       ShowPortraitTexture(unit.portrait, unitstr)
     elseif not UnitIsVisible(unitstr) or not FrameIsConnected(unit) then
+      unit.portrait.model.showdrain = nil
       if unit.config.portrait == "bar" then
         unit.portrait.tex:Hide()
         unit.portrait.model:Hide()
@@ -2933,18 +2974,25 @@ function pfUI.uf:RefreshUnit(unit, component)
       else
         unit.portrait:SetAlpha(1)
       end
-      unit.portrait.tex:Hide()
-      unit.portrait.model:Show()
+      -- Showing a hidden model draws the one it kept (~40 ms), and this often
+      -- runs in the frame where the client creates the unit that came into
+      -- sight (150-500 ms of its own): the flush shows the model on a later
+      -- frame, within its one-model budget, and the texture stays until then.
+      local model = unit.portrait.model
+      if model:IsShown() then
+        unit.portrait.tex:Hide()
+      elseif not model.showdrain then
+        model.showdrain = drains
+      end
 
       -- A model loads only for another unit, or after UNIT_PORTRAIT_UPDATE or
       -- UNIT_MODEL_CHANGED (a shapeshift, a mount), which bring "portrait".
       -- Checking for a change by loading the unit into a second model read it
       -- from disk on every full refresh.
-      local model = unit.portrait.model
       if component == "portrait" or model.guid ~= UnitGUID(unitstr) then
         model.update = unitstr
       end
-      if model.update then pfUI.uf:QueueUpdate(unit) end
+      if model.update or model.showdrain then pfUI.uf:QueueUpdate(unit) end
     end
   end
 
