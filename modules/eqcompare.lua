@@ -132,7 +132,7 @@ pfUI:RegisterModule("eqcompare", function ()
             return GetTradeSkillItemLink(skillIndex)
         end
     end,
-    SetAuctionSellItem = GetAuctionSellItemLink,
+    SetAuctionSellItem = GetAuctionSellItemID,
     SetTradePlayerItem = GetTradePlayerItemLink,
     SetTradeTargetItem = GetTradeTargetItemLink
   }
