@@ -46,9 +46,9 @@ pfUI:RegisterModule("totems", function ()
   -- Reads what a spell does to totems: the element slot it summons a totem
   -- into (the summon effects follow the slot order), or "recall" for a spell
   -- that destroys all totems.
-  local function GetTotemEffect(spellID)
+  local function ReadTotemEffect(spellID)
     local effects = C_Spell.GetSpellEffectInfo(spellID)
-    if not effects then return end
+    if not effects then return false end
     for i = 1, 3 do
       local effect = effects[i].effect
       if effect >= SPELL_EFFECT_SUMMON_TOTEM_SLOT1 and effect <= SPELL_EFFECT_SUMMON_TOTEM_SLOT4 then
@@ -57,6 +57,20 @@ pfUI:RegisterModule("totems", function ()
         return "recall"
       end
     end
+    return false
+  end
+
+  -- A spell's effects never change, and every SPELLS_CHANGED walks the whole
+  -- spellbook: GetSpellEffectInfo is asked once per spell (up to 316 ms per
+  -- scan otherwise). false marks a spell that does nothing to totems.
+  local totemEffects = {}
+  local function GetTotemEffect(spellID)
+    local kind = totemEffects[spellID]
+    if kind == nil then
+      kind = ReadTotemEffect(spellID)
+      totemEffects[spellID] = kind
+    end
+    return kind
   end
 
   local totems = CreateFrame("Frame", "pfTotems", UIParent)
