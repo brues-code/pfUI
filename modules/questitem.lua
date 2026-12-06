@@ -7,8 +7,8 @@ pfUI:RegisterModule("questitem", function ()
     if details.requirements then
       for _, req in ipairs(details.requirements) do
         if req.kind == "item" and req.id and req.id > 0 then
-          requiredItems[req.id] = {
-            questID = questID,
+          requiredItems[req.id] = requiredItems[req.id] or {}
+          requiredItems[req.id][questID] = {
             title = details.title,
             level = details.level,
             count = req.count,
@@ -20,8 +20,9 @@ pfUI:RegisterModule("questitem", function ()
   end
 
   local function RemoveQuest(questID)
-    for itemID, entry in pairs(requiredItems) do
-      if entry.questID == questID then requiredItems[itemID] = nil end
+    for itemID, quests in pairs(requiredItems) do
+      quests[questID] = nil
+      if next(quests) == nil then requiredItems[itemID] = nil end
     end
   end
 
@@ -44,30 +45,31 @@ pfUI:RegisterModule("questitem", function ()
 
     -- An item no quest in the log asks for (a starter, a tool, a finished quest's item) keeps the
     -- plain "Quest Item" line.
-    local entry = requiredItems[itemID]
-    if not entry or not entry.title then return end
+    local quests = requiredItems[itemID]
+    if not quests then return end
 
-    -- Replace the existing "Quest Item" line if the tooltip already has one.
-    local replace = nil
-    if frame and _G[frame:GetName().."TextLeft2"] then
-      if _G[frame:GetName().."TextLeft2"]:GetText() == ITEM_BIND_QUEST then
-        replace = true
+    -- The first quest replaces the existing "Quest Item" line if the tooltip already has one.
+    local line = _G[frame:GetName().."TextLeft2"]
+    local replace = line and line:GetText() == ITEM_BIND_QUEST
+
+    for _, entry in pairs(quests) do
+      if entry.title then
+        local quest = entry.title
+        local color = GetDifficultyColor(entry.level)
+
+        if C.tooltip.questitem.showcount == "1" and entry.count and entry.count > 0 then
+          local have = C_Item.GetItemCount(itemID) or 0
+          quest = string.format("%s |cffaaaaaa[%s/%s]", quest, have, entry.count)
+        end
+
+        if replace then
+          line:SetText("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest)
+          line:SetTextColor(color.r, color.g, color.b)
+          replace = nil
+        else
+          frame:AddLine("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest, color.r, color.g, color.b)
+        end
       end
-    end
-
-    local quest = entry.title
-    local color = GetDifficultyColor(entry.level)
-
-    if C.tooltip.questitem.showcount == "1" and entry.count and entry.count > 0 then
-      local have = C_Item.GetItemCount(itemID) or 0
-      quest = string.format("%s |cffaaaaaa[%s/%s]", quest, have, entry.count)
-    end
-
-    if replace then
-      _G[frame:GetName().."TextLeft2"]:SetText("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest)
-      _G[frame:GetName().."TextLeft2"]:SetTextColor(color.r, color.g, color.b)
-    else
-      frame:AddLine("|cffffffff"..ITEM_BIND_QUEST..": |r" .. quest, color.r, color.g, color.b)
     end
 
     frame:Show()
