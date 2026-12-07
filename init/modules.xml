@@ -17,6 +17,7 @@
   <Include file="..\modules\chatcopy.lua"/>
   <Include file="..\modules\autocomplete.lua"/>
   <Include file="..\modules\bubbles.lua"/>
+  <Include file="..\modules\talentplanner.lua"/>
   <Include file="..\modules\addons.lua"/>
   <Include file="..\modules\minimap.lua"/>
   <Include file="..\modules\panel.lua"/>

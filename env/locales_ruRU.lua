@@ -41,3 +41,22 @@ pfUI_locale["ruRU"]["lossofcontrol"] = {
   LOSS_OF_CONTROL_DISPLAY_SILENCE = "Немота.",
   LOSS_OF_CONTROL_DISPLAY_STUN = "Оглушение",
 }
+
+-- Modern GlobalStrings (RU) that the talent planner reads
+-- and the 1.12 client lacks. Generated; do not edit by hand.
+pfUI_locale["ruRU"]["talents"] = {
+  CONFIRM_LEARN_PREVIEW_TALENTS = "Вы действительно хотите изучить эти таланты?",
+  GAMEPAD_TALENT_REMOVE_POINT = "Убрать очко",
+  HUD_CLASS_TALENTS_IMPORT_DIALOG_NAME_LABEL = "Новое название макета",
+  HUD_CLASS_TALENTS_IMPORT_INSTRUCTIONS = "Вставьте код макета сюда",
+  HUD_CLASS_TALENTS_IMPORT_LOADOUT_ACCEPT_BUTTON = "Импорт",
+  HUD_ClASS_TALENTS_EDIT_LOADOUT_CONFIRM_DELETE = "Удалить макет \"%s\"?",
+  LEARN = "Изучить",
+  LOADOUT_ERROR_BAD_STRING = "Ошибка: некорректный код макета.",
+  LOADOUT_ERROR_WRONG_SPEC = "Ошибка: импортируемый макет предназначен для другой специализации.",
+  PREVIEW_TALENT_CHANGES = "Предпросмотр талантов",
+  TALENT_FRAME_DROP_DOWN_EXPORT = "Поделиться",
+  TALENT_FRAME_DROP_DOWN_IMPORT = "Импорт",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT = "Новый макет",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT_PROMPT = "Введите название нового макета.",
+}

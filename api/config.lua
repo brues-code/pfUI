@@ -218,6 +218,9 @@ function pfUI:LoadConfig()
   pfUI:UpdateConfig("loot",       nil,           "rollannounce",     "0")
   pfUI:UpdateConfig("loot",       nil,           "raritytimer",      "1")
 
+  pfUI:UpdateConfig("talentplanner", nil,        "preview",          "0")
+  pfUI:UpdateConfig("talentplanner", nil,        "loadout",          "")
+
   pfUI:UpdateConfig("loothistory", nil,          "autoshow",         "0")
 
   pfUI:UpdateConfig("unitframes", nil,           "disable",          "0")

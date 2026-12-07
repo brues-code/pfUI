@@ -41,3 +41,22 @@ pfUI_locale["enUS"]["lossofcontrol"] = {
   LOSS_OF_CONTROL_DISPLAY_SILENCE = "Silenced",
   LOSS_OF_CONTROL_DISPLAY_STUN = "Stunned",
 }
+
+-- Modern GlobalStrings (GB) that the talent planner reads
+-- and the 1.12 client lacks. Generated; do not edit by hand.
+pfUI_locale["enUS"]["talents"] = {
+  CONFIRM_LEARN_PREVIEW_TALENTS = "Are you sure you want to learn these talents?",
+  GAMEPAD_TALENT_REMOVE_POINT = "Remove Point",
+  HUD_CLASS_TALENTS_IMPORT_DIALOG_NAME_LABEL = "New Loadout Name",
+  HUD_CLASS_TALENTS_IMPORT_INSTRUCTIONS = "Paste loadout code here",
+  HUD_CLASS_TALENTS_IMPORT_LOADOUT_ACCEPT_BUTTON = "Import",
+  HUD_ClASS_TALENTS_EDIT_LOADOUT_CONFIRM_DELETE = "Are you sure you want to delete the loadout %s?",
+  LEARN = "Learn",
+  LOADOUT_ERROR_BAD_STRING = "Error: Invalid loadout code",
+  LOADOUT_ERROR_WRONG_SPEC = "Error: The loadout you are trying to import is for a different specialization",
+  PREVIEW_TALENT_CHANGES = "Preview Talent Changes",
+  TALENT_FRAME_DROP_DOWN_EXPORT = "Share",
+  TALENT_FRAME_DROP_DOWN_IMPORT = "Import",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT = "New Loadout",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT_PROMPT = "Enter a name for the new loadout",
+}
