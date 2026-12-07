@@ -4,7 +4,8 @@ pfUI:RegisterModule("talentplanner", function ()
   -- checkbox, off by default, switches the frame from learning on click to
   -- planning: left click plans a point, right click takes one back, and Learn
   -- learns the whole plan. A loadout menu saves builds, imports them and
-  -- copies them as octowow.st links; the chosen loadout fills the plan again
+  -- copies them as talent calculator links (octowow.st on Turtle, Wowhead
+  -- elsewhere); the chosen loadout fills the plan again
   -- whenever new talent points come, so a levelling build is one Learn a level.
   --
   -- Blizzard's TalentFrame_Update still draws the frame: in preview it runs
@@ -13,10 +14,20 @@ pfUI:RegisterModule("talentplanner", function ()
   -- Loadouts are saved as inklab build codes: "<classID>-<body>", one base62
   -- char per point in the order taken, each the 1-based place of its talent
   -- in the class's list (tabs in order, then tier, then column) minus one.
-  -- octowow.st links ("/talents/<class>/?points=<tab>-<tab>-<tab>") keep 28
-  -- rank slots per tab, (tier - 1) * 4 + column - 1, at 3 bits each in
-  -- base64, so one char holds two slots; trailing "A"s are cut. The old form
-  -- is one "="-ended base64 string of all three tabs.
+  --
+  -- Shared links go to the client's talent calculator, octowow.st on Turtle
+  -- and Wowhead elsewhere: both sites place ranks by where a talent sits in
+  -- its tab, so a link only means something for that client's trees.
+  -- octowow.st (Turtle; turtlecraft.gg links are the same):
+  --   "/talents/<class>/?points=<tab>-<tab>-<tab>": 28 rank slots per tab,
+  --   (tier - 1) * 4 + column - 1, at 3 bits each in base64, so one char
+  --   holds two slots; trailing "A"s are cut. The old form is one "="-ended
+  --   base64 string of all three tabs.
+  -- Wowhead Classic (stock):
+  --   "/talent-calc/<class>/<tab>-<tab>-<tab>/<order>": a rank digit per
+  --   talent of the tab in code order, trailing zeros and dashes cut. The
+  --   optional order is a tab number (from 0) where the tab changes, then a
+  --   char per point, or one char for every rank of the talent at once.
 
   -- the modern GlobalStrings the 1.12 client lacks
   for name, text in pairs(L["talents"]) do
@@ -26,6 +37,10 @@ pfUI:RegisterModule("talentplanner", function ()
   _G.pfUI_talents = _G.pfUI_talents or {}
 
   local OCTOWOW_URL = "https://octowow.st/talents/"
+  local WOWHEAD_URL = "https://www.wowhead.com/classic/talent-calc/"
+  -- Wowhead's order chars, by place in the tab: one point, or every rank
+  local WOWHEAD_ONE = "abcdefghjkmnpqrstvwzxyilou468-~!"
+  local WOWHEAD_ALL = "ABCDEFGHJKMNPQRSTVWZXYILOU579_^."
   local B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
   local LINK_TABS = 3
@@ -82,6 +97,8 @@ pfUI:RegisterModule("talentplanner", function ()
     local order = {}
     for k, talent in ipairs(list) do
       talent.needed = needed[talent.tab .. ":" .. talent.tier .. ":" .. talent.column] and 0 or 1
+      -- its place in its tab, from 0
+      talent.place = k > 1 and list[k - 1].tab == talent.tab and list[k - 1].place + 1 or 0
       order[k] = k
     end
     table.sort(order, function(a, b)
@@ -198,24 +215,121 @@ pfUI:RegisterModule("talentplanner", function ()
     return RanksBuild(ranks)
   end
 
-  -- an octowow.st or turtlecraft.gg link, or an inklab code; returns the
-  -- build, or nil and the error to show
-  local function ParseBuild(text)
-    text = Trim(text)
-
+  local function ParseOctowow(text)
     local _, _, points = text:find("points=([^&#%s]+)")
-    if points then
-      local _, _, class = text:find("/(%a+)/?%?")
-      if not class then return nil, LOADOUT_ERROR_BAD_STRING end
-      if class:upper() ~= classToken then return nil, LOADOUT_ERROR_WRONG_SPEC end
-      points = points:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
-      local build = DecodePoints(points)
-      if not build then return nil, LOADOUT_ERROR_BAD_STRING end
-      return build
+    local _, _, class = text:find("/(%a+)/?%?")
+    if not points or not class then return nil, LOADOUT_ERROR_BAD_STRING end
+    if class:upper() ~= classToken then return nil, LOADOUT_ERROR_WRONG_SPEC end
+    local build = DecodePoints(points)
+    if not build then return nil, LOADOUT_ERROR_BAD_STRING end
+    return build
+  end
+
+  local function WowheadLink(build)
+    local list = Talents()
+    local ranks = BuildRanks(build)
+    local trees = {}
+    for tab = 1, GetNumTalentTabs() do trees[tab] = {} end
+    for k, talent in ipairs(list) do
+      trees[talent.tab][talent.place + 1] = ranks[k] or 0
+    end
+    for tab, tree in ipairs(trees) do
+      trees[tab] = (table.concat(tree):gsub("0+$", ""))
     end
 
+    local link = WOWHEAD_URL .. classToken:lower()
+    if table.getn(build) == 0 then return link end
+
+    local order, tab = "", nil
+    for _, k in ipairs(build) do
+      local talent = list[k]
+      if talent.tab ~= tab then
+        tab = talent.tab
+        order = order .. (tab - 1)
+      end
+      local at = talent.place + 1
+      local one = WOWHEAD_ONE:sub(at, at)
+      order = order .. one
+      -- a run of every rank of the talent becomes its one "all" char
+      if talent.maxRank > 1 and order:sub(-talent.maxRank) == one:rep(talent.maxRank) then
+        order = order:sub(1, -talent.maxRank - 1) .. WOWHEAD_ALL:sub(at, at)
+      end
+    end
+    return link .. "/" .. (table.concat(trees, "-"):gsub("%-+$", "")) .. "/" .. order
+  end
+
+  -- the talent at a place in a tab
+  local function TabTalent(tab, place)
+    for k, talent in ipairs((Talents())) do
+      if talent.tab == tab and talent.place == place then return k end
+    end
+  end
+
+  local function ParseWowhead(text)
+    text = text:gsub("talent%-calc/embed/", "talent-calc/")
+    -- after the ranks may come "_"-led extras (level, race, runes)
+    local _, _, class, points, extra, order = text:find("talent%-calc/(%a+)/([%d%-]*)([^/?#%s]*)/?([^/?#%s]*)")
+    if not class or (extra ~= "" and extra:sub(1, 1) ~= "_") then return nil, LOADOUT_ERROR_BAD_STRING end
+    if class:upper() ~= classToken then return nil, LOADOUT_ERROR_WRONG_SPEC end
+
+    local trees = {}
+    for tree in (points .. "-"):gfind("([^-]*)-") do tinsert(trees, tree) end
+    if table.getn(trees) > GetNumTalentTabs() then return nil, LOADOUT_ERROR_BAD_STRING end
+
+    local list = Talents()
+    local ranks, sizes = {}, {}
+    for k, talent in ipairs(list) do
+      local at = talent.place + 1
+      ranks[k] = tonumber((trees[talent.tab] or ""):sub(at, at)) or 0
+      if ranks[k] > talent.maxRank then return nil, LOADOUT_ERROR_BAD_STRING end
+      sizes[talent.tab] = at
+    end
+    for tab, tree in ipairs(trees) do
+      if tree:len() > (sizes[tab] or 0) then return nil, LOADOUT_ERROR_BAD_STRING end
+    end
+
+    -- the order, if the link has one that adds up to its ranks
+    local build, tab = {}, nil
+    for i = 1, order:len() do
+      local char = order:sub(i, i)
+      local number = tonumber(char)
+      if number and number < GetNumTalentTabs() then
+        tab = number + 1
+      elseif tab then
+        local count, k = 1, nil
+        local at = WOWHEAD_ONE:find(char, 1, true)
+        if at then
+          k = TabTalent(tab, at - 1)
+        else
+          at = WOWHEAD_ALL:find(char, 1, true)
+          k = at and TabTalent(tab, at - 1)
+          if k then count = list[k].maxRank end
+        end
+        if k then
+          for _ = 1, count do tinsert(build, k) end
+        end
+      end
+    end
+    local taken = BuildRanks(build)
+    for k in ipairs(list) do
+      if (taken[k] or 0) ~= ranks[k] then return RanksBuild(ranks) end
+    end
+    return build
+  end
+
+  -- the client's talent calculator
+  local ShareLink, ParseLink = WowheadLink, ParseWowhead
+  if TURTLE_WOW_VERSION then
+    ShareLink, ParseLink = OctowowLink, ParseOctowow
+  end
+
+  -- a link from the client's talent calculator, or an inklab code; returns
+  -- the build, or nil and the error to show
+  local function ParseBuild(text)
+    text = Trim(text):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+
     local _, _, id, body = text:find("^(%d+)%-(%w*)$")
-    if not id then return nil, LOADOUT_ERROR_BAD_STRING end
+    if not id then return ParseLink(text) end
     if tonumber(id) ~= classID then return nil, LOADOUT_ERROR_WRONG_SPEC end
     local build = DecodeBody(body)
     if not build then return nil, LOADOUT_ERROR_BAD_STRING end
@@ -577,13 +691,13 @@ pfUI:RegisterModule("talentplanner", function ()
     end
 
     local function ShareCurrent()
-      CopyText(OctowowLink(CurrentBuild()))
+      CopyText(ShareLink(CurrentBuild()))
     end
 
     local function ShareLoadout(name)
       local loadout = FindLoadout(name)
       local build = loadout and ParseBuild(loadout.code)
-      if build then CopyText(OctowowLink(build)) end
+      if build then CopyText(ShareLink(build)) end
     end
 
     local function DeleteLoadout(name)
