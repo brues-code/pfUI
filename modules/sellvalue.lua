@@ -111,7 +111,13 @@ pfUI:RegisterModule("sellvalue", function ()
         return count
       end,
     },
-    SetAuctionSellItem = { id = GetAuctionSellItemID },
+    SetAuctionSellItem = {
+      id = GetAuctionSellItemID,
+      count = function()
+        local _, _, count = GetAuctionSellItemInfo()
+        return count
+      end,
+    },
     SetTradePlayerItem = { id = GetTradePlayerItemLink },
     SetTradeTargetItem = {
       id = GetTradeTargetItemLink,
