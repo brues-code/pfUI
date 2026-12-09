@@ -1219,7 +1219,7 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
           else
             SkinSlider(child)
           end
-        else
+        elseif kind == "Frame" or kind == "ScrollFrame" then
           skin(child)
         end
       end
