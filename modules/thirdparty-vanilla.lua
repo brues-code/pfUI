@@ -1207,6 +1207,12 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
           child:SetWidth(18)
           child:SetHeight(18)
           CreateBackdrop(child, nil, true)
+          -- the template's label overlaps the box by 2 pixels, which its padded texture hid
+          local label = child:GetName() and _G[child:GetName() .. "Text"]
+          if label then
+            label:ClearAllPoints()
+            label:SetPoint("LEFT", child, "RIGHT", 6, 0)
+          end
         elseif kind == "Button" then
           SkinButton(child)
         elseif kind == "EditBox" then
