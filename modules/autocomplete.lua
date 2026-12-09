@@ -167,10 +167,10 @@ pfUI:RegisterModule("autocomplete", function ()
     end,
   }
 
-  -- Other addons set these scripts after pfUI loads: AceTab wraps the chat's
-  -- Tab, TurtleMail replaces the mail's keys. So each time the list shows, it
-  -- wraps whatever script the box has then, to see the keys first. A wrapper
-  -- that is no longer the box's script passes every key on.
+  -- Other addons set these scripts after pfUI loads, as AceTab wraps the
+  -- chat's Tab. So each time the list shows, it wraps whatever script the box
+  -- has then, to see the keys first. A wrapper that is no longer the box's
+  -- script passes every key on.
   local function Claim(box)
     local wrappers = box.pfAutoCompleteKeys
     for script, handler in pairs(keys) do
@@ -290,13 +290,18 @@ pfUI:RegisterModule("autocomplete", function ()
     Offset = function(box) return ChatFrameEditBoxHeader:GetRight() - box:GetLeft() end,
   })
 
-  -- the mail: any known name, the player's other characters too
-  Attach(SendMailNameEditBox, {
-    Parse = function(box)
-      return box:GetText(), box:GetUTF8CursorPosition(), filter.any
-    end,
-    Complete = function(name) return name end,
-  }, true)
+  -- the mail: any known name, the player's other characters too. TurtleMail
+  -- completes the mail's names itself, so the mail is left to it. It loads
+  -- after pfUI, so this waits for the login, when every addon has loaded.
+  EventUtil.ContinueOnPlayerLogin(function()
+    if C_AddOns.IsAddOnLoaded("TurtleMail") then return end
+    Attach(SendMailNameEditBox, {
+      Parse = function(box)
+        return box:GetText(), box:GetUTF8CursorPosition(), filter.any
+      end,
+      Complete = function(name) return name end,
+    }, true)
+  end)
 
   -- the popups that ask for a name; the other popups share their edit boxes
   local popup_filter = {
@@ -316,13 +321,6 @@ pfUI:RegisterModule("autocomplete", function ()
   for i = 1, STATICPOPUP_NUMDIALOGS do
     Attach(_G["StaticPopup" .. i .. "EditBox"], popup)
   end
-
-  -- TurtleMail suggests names of its own: a second list, and its first match
-  -- set as the text on each key, which closes this list. Its suggestions all
-  -- come from its global GetSuggestions.
-  HookAddon("TurtleMail", function()
-    _G.GetSuggestions = nop
-  end)
 
   -- the guild members are known names once the client has the roster
   C_Timer.After(5, function()
