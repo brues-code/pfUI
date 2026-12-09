@@ -1198,27 +1198,18 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
     CreateBackdrop(xpsp3tooltip)
     CreateBackdropShadow(xpsp3tooltip)
 
-    SkinCheckbox(xpsp3_checkButton_minimapButton)
-    SkinCheckbox(xpsp3_checkButton_modernNameplate)
-    SkinCheckbox(xpsp3_checkButton_prioritizeTargetNameplate)
-    SkinCheckbox(xpsp3_checkButton_prioritizeMarkedNameplate)
-    SkinCheckbox(xpsp3_checkButton_nameplateCombatFilter)
-    SkinCheckbox(xpsp3_checkButton_showInCombatNameplatesNearPlayer)
-    SkinCheckbox(xpsp3_checkButton_notify_flashTaskbarIcon)
-    SkinCheckbox(xpsp3_checkButton_notify_playSystemDefaultSound)
-    SkinCheckbox(xpsp3_checkButton_cameraPinHeight)
-
-    SkinButton(xpsp3_button_cameraHeight_raise)
-    SkinButton(xpsp3_button_cameraHeight_lower)
-    SkinButton(xpsp3_button_cameraPitch_up)
-    SkinButton(xpsp3_button_cameraPitch_down)
-    SkinButton(xpsp3_button_cameraHorizontalDisplacement_leftPlayer)
-    SkinButton(xpsp3_button_cameraHorizontalDisplacement_rightPlayer)
-    SkinButton(xpsp3_buttonCancel_resetCamera)
-    SkinButton(xpsp3_buttonCancel_close)
-
-    StripTextures(xpsp3_editBox_FPScap, "BACKGROUND")
-    CreateBackdrop(xpsp3_editBox_FPScap)
+    -- skin every widget on the window by its type, so the ones newer versions add are skinned too
+    for _, child in pairs({ xpsp3Frame:GetChildren() }) do
+      local kind = child:GetObjectType()
+      if kind == "CheckButton" then
+        SkinCheckbox(child)
+      elseif kind == "Button" then
+        SkinButton(child)
+      elseif kind == "EditBox" then
+        StripTextures(child, true)
+        CreateBackdrop(child)
+      end
+    end
   end)
 
 end)
