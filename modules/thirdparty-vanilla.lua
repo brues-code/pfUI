@@ -1194,22 +1194,37 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
     CreateBackdrop(xpsp3Frame)
     CreateBackdropShadow(xpsp3Frame)
 
-    StripTextures(xpsp3tooltip)
-    CreateBackdrop(xpsp3tooltip)
-    CreateBackdropShadow(xpsp3tooltip)
-
-    -- skin every widget on the window by its type, so the ones newer versions add are skinned too
-    for _, child in pairs({ xpsp3Frame:GetChildren() }) do
-      local kind = child:GetObjectType()
-      if kind == "CheckButton" then
-        SkinCheckbox(child)
-      elseif kind == "Button" then
-        SkinButton(child)
-      elseif kind == "EditBox" then
-        StripTextures(child, true)
-        CreateBackdrop(child)
+    -- skin every widget in the window by its type, through the scroll frame and its rows, so the ones newer
+    -- versions add are skinned too. Inside the scroll frame a backdrop frame of its own draws over the widget's
+    -- check mark and text, so checkboxes and edit boxes get theirs on the widget itself (legacy).
+    local function skin(frame)
+      for _, child in pairs({ frame:GetChildren() }) do
+        local kind = child:GetObjectType()
+        if kind == "CheckButton" then
+          child:SetNormalTexture("")
+          child:SetPushedTexture("")
+          child:SetHighlightTexture("")
+          child:SetWidth(18)
+          child:SetHeight(18)
+          CreateBackdrop(child, nil, true)
+        elseif kind == "Button" then
+          SkinButton(child)
+        elseif kind == "EditBox" then
+          StripTextures(child, true)
+          CreateBackdrop(child, nil, true)
+        elseif kind == "Slider" then
+          local name = child:GetName()
+          if name and string.find(name, "ScrollBar$") then
+            SkinScrollbar(child)
+          else
+            SkinSlider(child)
+          end
+        else
+          skin(child)
+        end
       end
     end
+    skin(xpsp3Frame)
   end)
 
 end)
