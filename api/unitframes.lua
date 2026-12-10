@@ -133,6 +133,29 @@ local function FrameAura(frame, slot)
   return aura.name, aura.icon, aura.count, aura.dispelType, aura.duration, aura.expirationTime
 end
 
+-- An aura block's Filter Mode, as the nameplates have it: "whitelist" shows
+-- only the listed names, "blacklist" every aura but them. UpdateConfig stores
+-- the list as a set of lowercased names on the block, so names match
+-- case-blind; no set means every aura shows.
+local function SetAuraFilter(icons, mode, list)
+  icons.whitelist = mode == "whitelist"
+  if mode == "none" then
+    icons.filter = nil
+    return
+  end
+
+  icons.filter = {}
+  for _, name in pairs({strsplit("#", list)}) do
+    if name ~= "" then icons.filter[strlower(name)] = true end
+  end
+end
+
+local function AuraPassesFilter(icons, name)
+  local set = icons.filter
+  if not set then return true end
+  return (set[strlower(name)] or false) == icons.whitelist
+end
+
 -- Aura block corner -> { icon anchor point, x direction, y direction, below frame }
 local auraCorners = {
   TOPLEFT     = { "BOTTOMLEFT",   1,  1 },
@@ -200,6 +223,59 @@ local function StartAuraTimers(icons)
   while icons[i] and icons[i]:IsShown() do
     local dur = icons[i].auraDuration
     CooldownFrame_SetTimer(icons[i].cd, icons[i].auraStart, dur, dur > 0 and 1 or 0)
+    i = i + 1
+  end
+end
+
+-- Fills an aura block's icons with the unit's auras under `filter` ("HELPFUL"
+-- or "HARMFUL", optionally "|PLAYER"), skipping those the block's Filter Mode
+-- hides, up to `limit` icons, and hides the rest. One GetAuraSlots enumeration,
+-- then a positional read per slot id: allocates nothing and never re-walks the
+-- aura array per icon. A Filter Mode can skip auras, so the scan then reads
+-- past the limit.
+--
+-- An icon keeps the aura's index in the `filter` list as its id, the tooltip's
+-- and cancel click's fallback (C_UnitAuras lists the player's own auras first,
+-- so the HARMFUL|PLAYER list is a prefix of the HARMFUL list: same index), and
+-- its slot id for RetimeAuras. Own auras leading the list lead the shown icons
+-- too; when they're drawn larger, `icons.own` counts the ones shown.
+local function FillAuraBlock(unit, icons, filter, limit)
+  local harmful = strfind(filter, "HARMFUL")
+  limit = tonumber(limit)
+
+  local owntotal = 0
+  if icons.ownsize ~= icons.size then
+    owntotal = ScanFrameAuras(unit, harmful and "HARMFUL|PLAYER" or "HELPFUL|PLAYER", auraSlots)
+  end
+
+  local n = ScanFrameAuras(unit, filter, auraSlots, not icons.filter and limit or nil)
+  local shown, own = 0, 0
+  for k=1, n do
+    if shown == limit or not icons[shown + 1] then break end
+
+    local name, icon, count, dispelType, duration, expirationTime, _, _, _, _, _, _, _, _, _, auraInstanceID = FrameAura(unit, auraSlots[k])
+    if name and AuraPassesFilter(icons, name) then
+      shown = shown + 1
+      if k <= owntotal then own = own + 1 end
+
+      local button = icons[shown]
+      button.id = k
+      button.slot = auraSlots[k]
+      button.auraInstanceID = auraInstanceID
+      button.texture:SetTexture(icon)
+      button.stacks:SetText(count > 1 and count or "")
+      button.auraStart, button.auraDuration = GetAuraTimer(duration, expirationTime)
+      if harmful then
+        button.backdrop:SetBackdropBorderColor(GetDispelColor(dispelType):GetRGBA())
+      end
+      button:Show()
+    end
+  end
+  icons.own = own
+
+  local i = shown + 1
+  while icons[i] do
+    icons[i]:Hide()
     i = i + 1
   end
 end
@@ -478,9 +554,13 @@ end
 local function NoteAttacker(unit)
   local attacker = UnitGUID(unit)
   if not attacker then return end
+  local old = attacking[attacker]
+  -- a unit that cannot attack the player attacks no friendly unit either
+  -- (a mind-controlled or dueling one can attack the player); most
+  -- UNIT_TARGET in a raid are the raid's own
+  if not old and not UnitCanAttack(attacker, "player") then return end
   local victim = attacker .. "target"
   victim = UnitCanAttack(attacker, victim) and UnitIsFriend(victim, "player") and UnitGUID(victim) or nil
-  local old = attacking[attacker]
   if victim == old then return end
   attacking[attacker] = victim
   if not old or not victim then QueueSight() end
@@ -1330,6 +1410,7 @@ function pfUI.uf:UpdateConfig()
     f.buffs.gapx = aura_border + tonumber(f.config.buffspacingx)
     f.buffs.gapy = aura_border + tonumber(f.config.buffspacingy)
     f.buffs.own = 0
+    SetAuraFilter(f.buffs, f.config.bufffilter, f.config["buff" .. f.config.bufffilter])
 
     for i=1, 32 do
       if i > tonumber(f.config.bufflimit) then break end
@@ -1352,7 +1433,6 @@ function pfUI.uf:UpdateConfig()
       f.buffs[i].cd = f.buffs[i].cd or CreateCooldown(f.buffs[i], "aura", f.config, "aura_timers", f.buffs[i]:GetName() .. "Cooldown")
       f.buffs[i].cd:SetFrameLevel(base + 14)
 
-      f.buffs[i].id = i
       f.buffs[i]:Hide()
 
       CreateBackdrop(f.buffs[i], default_border)
@@ -1382,6 +1462,7 @@ function pfUI.uf:UpdateConfig()
     f.debuffs.gapx = aura_border + tonumber(f.config.debuffspacingx)
     f.debuffs.gapy = aura_border + tonumber(f.config.debuffspacingy)
     f.debuffs.own = 0
+    SetAuraFilter(f.debuffs, f.config.debufffilter, f.config["debuff" .. f.config.debufffilter])
 
     for i=1, 32 do
       if i > tonumber(f.config.debufflimit) then break end
@@ -1405,7 +1486,6 @@ function pfUI.uf:UpdateConfig()
       f.debuffs[i].cd = f.debuffs[i].cd or CreateCooldown(f.debuffs[i], "aura", f.config, "aura_timers", f.debuffs[i]:GetName() .. "Cooldown")
       f.debuffs[i].cd:SetFrameLevel(base + 14)
 
-      f.debuffs[i].id = i
       f.debuffs[i]:Hide()
 
       CreateBackdrop(f.debuffs[i], default_border)
@@ -1607,6 +1687,10 @@ end
 -- the spot, and a roster change or a pull asks for many at once
 local modelbudget = 0
 
+-- Drains run so far: a hidden model that RefreshUnit found in sight is shown
+-- from a later drain than the one that asked (model.showdrain).
+local drains = 0
+
 -- Drain the update flags the events set, then hand a 3D portrait its unit.
 -- A frame that is not on screen keeps its flags; OnShow flushes them.
 local function Flush(frame)
@@ -1660,15 +1744,24 @@ local function Flush(frame)
   end
 
   -- a model takes its unit only once it is on screen, so it waits for this;
-  -- one loads per frame, and the others wait for the next
+  -- one loads per frame, and the others wait for the next. A hidden model
+  -- RefreshUnit found in sight is shown here too, from the drain after the
+  -- one that asked: not in the frame where the client created the unit.
   local model = frame.portrait and frame.portrait.model
-  if model and model.update then
-    if modelbudget > 0 then
+  if model and (model.update or model.showdrain) then
+    if modelbudget > 0 and model.showdrain ~= drains then
       modelbudget = modelbudget - 1
-      model.guid = UnitGUID(model.update)
-      model:SetUnit(model.update)
-      model:SetCamera(0)
-      model.update = nil
+      if model.showdrain then
+        model.showdrain = nil
+        frame.portrait.tex:Hide()
+        model:Show()
+      end
+      if model.update then
+        model.guid = UnitGUID(model.update)
+        model:SetUnit(model.update)
+        model:SetCamera(0)
+        model.update = nil
+      end
     else
       pfUI.uf:QueueUpdate(frame)
     end
@@ -1681,17 +1774,39 @@ end
 -- a closure and a timer, one of each for nearly every unit event in a raid.
 local pending, spare, npending = {}, {}, 0
 
+-- A drain stops once FLUSH_BUDGET ms have passed (one flush always runs): a
+-- raid's event burst flushed in one frame took 9-11 ms. debugprofilestop is
+-- 1.12's millisecond clock; only differences of it are read.
+local FLUSH_BUDGET = 2
+
 local function Drain()
   -- swapped out first: a flush may queue its frame again, which then lands
   -- in the fresh list for the next frame
   local list, count = pending, npending
   pending, spare, npending = spare, list, 0
   modelbudget = 1
+  drains = drains + 1
+  local deadline = debugprofilestop() + FLUSH_BUDGET
   for i = 1, count do
     local frame = list[i]
     list[i] = nil
     -- one frame's error must not strand the rest of the list as queued
     securecallfunction(Flush, frame)
+
+    -- over the budget: the frames not flushed yet (still `queued`) go to the
+    -- front of the pending list, in their order, ahead of the ones queued
+    -- meanwhile, and a drain is scheduled unless one already is
+    if i < count and debugprofilestop() >= deadline then
+      local left = count - i
+      for j = npending, 1, -1 do pending[j + left] = pending[j] end
+      for j = 1, left do
+        pending[j] = list[i + j]
+        list[i + j] = nil
+      end
+      if npending == 0 then RunNextFrame(Drain) end
+      npending = npending + left
+      return
+    end
   end
 end
 
@@ -2620,6 +2735,7 @@ local function ShowPortraitTexture(portrait, unitstr)
 
   portrait.tex:Show()
   portrait.model:Hide()
+  portrait.model.showdrain = nil
 end
 
 -- Animated health bar colors. Each theme is a "Health Bar Color" choice,
@@ -2845,87 +2961,16 @@ function pfUI.uf:RefreshUnit(unit, component)
 
   -- buffs
   if unit.buffs and ( component == "all" or component == "aura" ) then
-    -- one GetAuraSlots enumeration per refresh, then a positional read per
-    -- slot id: allocates nothing and never re-walks the aura array per icon
-    ScanFrameAuras(unit, "HELPFUL", auraSlots, unit.config.bufflimit)
-    for i=1, unit.config.bufflimit do
-      if not unit.buffs[i] then break end
-
-      local name, icon, count, _, duration, expirationTime, _, _, _, _, _, _, _, _, _, auraInstanceID = FrameAura(unit, auraSlots[i])
-
-      if name then
-        unit.buffs[i].slot = auraSlots[i]
-        unit.buffs[i].auraInstanceID = auraInstanceID
-        unit.buffs[i].texture:SetTexture(icon)
-        unit.buffs[i]:Show()
-
-        if count > 1 then
-          unit.buffs[i].stacks:SetText(count)
-        else
-          unit.buffs[i].stacks:SetText("")
-        end
-
-        unit.buffs[i].auraStart, unit.buffs[i].auraDuration = GetAuraTimer(duration, expirationTime)
-      else
-        unit.buffs[i]:Hide()
-      end
-    end
-
-    -- own buffs lead the list; count them only when they're drawn larger
-    if unit.buffs.ownsize ~= unit.buffs.size then
-      unit.buffs.own = ScanFrameAuras(unit, "HELPFUL|PLAYER", auraSlots, unit.config.bufflimit)
-    end
+    FillAuraBlock(unit, unit.buffs, "HELPFUL", unit.config.bufflimit)
   end
 
   -- debuffs
   if unit.debuffs and ( component == "all" or component == "aura" ) then
-    local texture, stacks, dtype
-    local selfdebuff = unit.config.selfdebuff
-
     -- selfdebuff narrows to player-cast harmful auras via the PLAYER filter.
     -- Player-frame debuffs aren't gated on it (it'd hide most party-applied
-    -- effects on you). One GetAuraSlots enumeration per refresh; the i-th slot
-    -- is the i-th aura of the filtered list, so `i` stays the tooltip index.
-    local filter = (unit.label ~= "player" and selfdebuff == "1") and "HARMFUL|PLAYER" or "HARMFUL"
-    ScanFrameAuras(unit, filter, auraSlots, unit.config.debufflimit)
-
-    for i=1, unit.config.debufflimit do
-      if not unit.debuffs[i] then break end
-
-      -- positional read by slot id allocates nothing
-      local name, icon, count, dispelType, duration, expirationTime, _, _, _, _, _, _, _, _, _, auraInstanceID = FrameAura(unit, auraSlots[i])
-      if name then
-        texture, stacks, dtype = icon, count, dispelType
-      else
-        texture, stacks, dtype = nil, 0, nil
-      end
-      unit.debuffs[i].auraInstanceID = auraInstanceID
-
-      unit.debuffs[i].texture:SetTexture(texture)
-
-      local dispelColor = GetDispelColor(dtype)
-      unit.debuffs[i].backdrop:SetBackdropBorderColor(dispelColor:GetRGBA())
-
-      if texture then
-        unit.debuffs[i].slot = auraSlots[i]
-        unit.debuffs[i]:Show()
-
-        unit.debuffs[i].auraStart, unit.debuffs[i].auraDuration = GetAuraTimer(duration, expirationTime)
-
-        if stacks > 1 then
-          unit.debuffs[i].stacks:SetText(stacks)
-        else
-          unit.debuffs[i].stacks:SetText("")
-        end
-      else
-        unit.debuffs[i]:Hide()
-      end
-    end
-
-    -- own debuffs lead the list; count them only when they're drawn larger
-    if unit.debuffs.ownsize ~= unit.debuffs.size then
-      unit.debuffs.own = ScanFrameAuras(unit, "HARMFUL|PLAYER", auraSlots, unit.config.debufflimit)
-    end
+    -- effects on you).
+    local filter = (unit.label ~= "player" and unit.config.selfdebuff == "1") and "HARMFUL|PLAYER" or "HARMFUL"
+    FillAuraBlock(unit, unit.debuffs, filter, unit.config.debufflimit)
   end
 
   -- timers start after the layout so each cooldown text is sized to its icon
@@ -3149,6 +3194,7 @@ function pfUI.uf:RefreshUnit(unit, component)
     if C.unitframes.portraitstyle ~= "3d" then
       ShowPortraitTexture(unit.portrait, unitstr)
     elseif not UnitIsVisible(unitstr) or not FrameIsConnected(unit) then
+      unit.portrait.model.showdrain = nil
       if unit.config.portrait == "bar" then
         unit.portrait.tex:Hide()
         unit.portrait.model:Hide()
@@ -3169,18 +3215,25 @@ function pfUI.uf:RefreshUnit(unit, component)
       else
         unit.portrait:SetAlpha(1)
       end
-      unit.portrait.tex:Hide()
-      unit.portrait.model:Show()
+      -- Showing a hidden model draws the one it kept (~40 ms), and this often
+      -- runs in the frame where the client creates the unit that came into
+      -- sight (150-500 ms of its own): the flush shows the model on a later
+      -- frame, within its one-model budget, and the texture stays until then.
+      local model = unit.portrait.model
+      if model:IsShown() then
+        unit.portrait.tex:Hide()
+      elseif not model.showdrain then
+        model.showdrain = drains
+      end
 
       -- A model loads only for another unit, or after UNIT_PORTRAIT_UPDATE or
       -- UNIT_MODEL_CHANGED (a shapeshift, a mount), which bring "portrait".
       -- Checking for a change by loading the unit into a second model read it
       -- from disk on every full refresh.
-      local model = unit.portrait.model
       if component == "portrait" or model.guid ~= UnitGUID(unitstr) then
         model.update = unitstr
       end
-      if model.update then pfUI.uf:QueueUpdate(unit) end
+      if model.update or model.showdrain then pfUI.uf:QueueUpdate(unit) end
     end
   end
 

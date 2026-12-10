@@ -70,7 +70,7 @@ pfUI:RegisterSkin("Barbershop", function ()
         debuff:SetScript("OnEnter", nil)
       end
     end
-  end, LE_SCRIPT_BINDING_TYPE_INTRINSIC_PRECALL)
+  end)
 
   BarbershopFrame:HookScript("OnHide", function()
     for i = 1, 16 do
@@ -79,5 +79,5 @@ pfUI:RegisterSkin("Barbershop", function ()
         debuff:SetScript("OnEnter", savedOnEnter[i])
       end
     end
-  end, LE_SCRIPT_BINDING_TYPE_INTRINSIC_PRECALL)
+  end)
 end)

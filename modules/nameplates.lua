@@ -9,7 +9,6 @@ pfUI:RegisterModule("nameplates", function ()
   local UnitIsPlayer = UnitIsPlayer
   local UnitPlayerControlled = UnitPlayerControlled
   local UnitAffectingCombat = UnitAffectingCombat
-  local UnitIsUnit = UnitIsUnit
   local UnitHealth = UnitHealth
   local UnitHealthMax = UnitHealthMax
   local UnitLevel = UnitLevel
@@ -36,14 +35,6 @@ pfUI:RegisterModule("nameplates", function ()
   -- is no per-tick loop over the plates and no periodic refresh: the only
   -- OnUpdate is `driver`, shown while a castbar sweeps or the target zoom
   -- animates and hidden the moment both sets run dry.
-
-  local unitcolors = {
-    ["ENEMY_NPC"] = { .9, .2, .3, .8 },
-    ["NEUTRAL_NPC"] = { 1, 1, .3, .8 },
-    ["FRIENDLY_NPC"] = { .6, 1, 0, .8 },
-    ["ENEMY_PLAYER"] = { .9, .2, .3, .8 },
-    ["FRIENDLY_PLAYER"] = { .2, .6, 1, .8 }
-  }
 
   local combatstate = {
     -- gets overwritten by user config
@@ -188,7 +179,15 @@ pfUI:RegisterModule("nameplates", function ()
       ENEMY_PLAYER = N.enemyclassc == "1",
       FRIENDLY_PLAYER = N.friendclassc == "1",
     }
+    cfg.unitcolors = {
+      ENEMY_NPC = { GetStringColor(N.enemynpccolor) },
+      ENEMY_PLAYER = { GetStringColor(N.enemyplayercolor) },
+      NEUTRAL_NPC = { GetStringColor(N.neutralnpccolor) },
+      FRIENDLY_NPC = { GetStringColor(N.friendlynpccolor) },
+      FRIENDLY_PLAYER = { GetStringColor(N.friendlyplayercolor) },
+    }
     cfg.petcolor = { GetStringColor(N.petcolor) }
+    cfg.tappedcolor = { GetStringColor(N.tappedcolor) }
     cfg.overlap = N.overlap == "1"
     cfg.useoverlay = cfg.overlap or N.vertical_offset ~= "0"  -- the overlay takes the clicks
     cfg.clickable = N.clickthrough ~= "1"
@@ -222,8 +221,7 @@ pfUI:RegisterModule("nameplates", function ()
       local g = UnitGUID("party"..i)
       if g then raidGuidCache[g] = UnitName("party"..i) end
     end
-    local pg = UnitGUID("player")
-    if pg then raidGuidCache[pg] = UnitName("player") end
+    raidGuidCache[UnitGUID("player")] = UnitName("player")
   end
 
   -- ============================================================================
@@ -287,7 +285,7 @@ pfUI:RegisterModule("nameplates", function ()
     local hasTarget = mobTargetGuid and mobTargetGuid ~= NULL_GUID
     local info = castState[guid]
     local isCasting = info and not info.duration:HasExpired()
-    local targetingPlayer = hasTarget and UnitIsUnit(target, "player")
+    local targetingPlayer = IsPlayerGuid(mobTargetGuid)
 
     if targetingPlayer then
       threatMemory[guid] = true
@@ -381,7 +379,7 @@ pfUI:RegisterModule("nameplates", function ()
   -- own colour, so it doesn't read as a friendly player (or a shaman).
   local function TypeColor(plate)
     if plate.pet and plate.friendly then return cfg.petcolor end
-    return unitcolors[plate.unittype]
+    return cfg.unitcolors[plate.unittype]
   end
 
   function UpdateBarColor(plate)
@@ -391,7 +389,7 @@ pfUI:RegisterModule("nameplates", function ()
       r, g, b, a = PFUI_CLASS_COLORS[plate.class]:GetRGBA()
     end
     if plate.tapped then
-      r, g, b, a = .5, .5, .5, .8
+      r, g, b, a = unpack(cfg.tappedcolor)
     end
     if cfg.barcombatstate and plate.combatColor then
       local c = plate.combatColor

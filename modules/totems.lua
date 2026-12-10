@@ -46,9 +46,9 @@ pfUI:RegisterModule("totems", function ()
   -- Reads what a spell does to totems: the element slot it summons a totem
   -- into (the summon effects follow the slot order), or "recall" for a spell
   -- that destroys all totems.
-  local function GetTotemEffect(spellID)
+  local function ReadTotemEffect(spellID)
     local effects = C_Spell.GetSpellEffectInfo(spellID)
-    if not effects then return end
+    if not effects then return false end
     for i = 1, 3 do
       local effect = effects[i].effect
       if effect >= SPELL_EFFECT_SUMMON_TOTEM_SLOT1 and effect <= SPELL_EFFECT_SUMMON_TOTEM_SLOT4 then
@@ -57,6 +57,20 @@ pfUI:RegisterModule("totems", function ()
         return "recall"
       end
     end
+    return false
+  end
+
+  -- A spell's effects never change, and every SPELLS_CHANGED walks the whole
+  -- spellbook: GetSpellEffectInfo is asked once per spell (up to 316 ms per
+  -- scan otherwise). false marks a spell that does nothing to totems.
+  local totemEffects = {}
+  local function GetTotemEffect(spellID)
+    local kind = totemEffects[spellID]
+    if kind == nil then
+      kind = ReadTotemEffect(spellID)
+      totemEffects[spellID] = kind
+    end
+    return kind
   end
 
   local totems = CreateFrame("Frame", "pfTotems", UIParent)
@@ -226,7 +240,6 @@ pfUI:RegisterModule("totems", function ()
   -- The buff of a totem has the totem's icon and names the totem's owner as
   -- its caster, so a unit with a buff of that icon that you cast has the
   -- buff of your totem.
-  local playerGUID -- known once in the world
   local groupUnits = { "player", "party1", "party2", "party3", "party4" }
   local unitBuffs = {} -- unit -> [icon] = true
   for _, unit in ipairs(groupUnits) do unitBuffs[unit] = {} end
@@ -239,7 +252,7 @@ pfUI:RegisterModule("totems", function ()
     local index = 1
     local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL", auraBuf)
     while aura do
-      if aura.sourceGUID == playerGUID then icons[aura.icon] = true end
+      if IsPlayerGuid(aura.sourceGUID) then icons[aura.icon] = true end
       index = index + 1
       aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL", auraBuf)
     end
@@ -993,7 +1006,7 @@ pfUI:RegisterModule("totems", function ()
   local castAt = {}    -- element slot -> time of your last cast that replaces its totem
 
   local function OnCombatLog(_, _, subevent, _, sourceGUID, sourceName, _, _, destGUID, destName, _, _, spellId)
-    if subevent == "SPELL_CAST_SUCCESS" and sourceGUID == playerGUID then
+    if subevent == "SPELL_CAST_SUCCESS" and IsPlayerGuid(sourceGUID) then
       local kind = totems.kinds[spellId]
       if kind == "recall" then
         for slot = 1, MAX_TOTEMS do castAt[slot] = GetTime() end
@@ -1033,7 +1046,6 @@ pfUI:RegisterModule("totems", function ()
   end
 
   local function ScanGroup()
-    playerGUID = UnitGUID("player")
     for _, unit in ipairs(groupUnits) do ScanUnit(unit) end
     totems:UpdateCoverage()
   end

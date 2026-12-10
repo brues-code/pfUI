@@ -761,7 +761,7 @@ pfUI:RegisterModule("combatlog", function ()
   do
     function Blizzard_CombatLog_CreateUnitMenu(unitName, unitGUID, special)
       local displayName = unitName;
-      if ( (unitGUID == UnitGUID("player")) and (_G["COMBAT_LOG_UNIT_YOU_ENABLED"] == "1") ) then
+      if ( IsPlayerGuid(unitGUID) and (_G["COMBAT_LOG_UNIT_YOU_ENABLED"] == "1") ) then
         displayName = UNIT_YOU;
       end
       local unitMenu = {
@@ -795,7 +795,7 @@ pfUI:RegisterModule("combatlog", function ()
         },
       };
 
-      if ( unitGUID ~= UnitGUID("player") ) then
+      if ( not IsPlayerGuid(unitGUID) ) then
         table.insert(unitMenu, 4, {
           text = string.format(BLIZZARD_COMBAT_LOG_MENU_OUTGOING_ME, displayName);
           func = function () Blizzard_CombatLog_UnitMenuClick ("OUTGOING_ME", unitName, unitGUID, special); end;
@@ -1849,6 +1849,14 @@ pfUI:RegisterModule("combatlog", function ()
       sourceEnabled = false;
       forceDestPossessive = true;
     elseif ( event == "UNIT_DIED" or event == "UNIT_DESTROYED" or event == "UNIT_DISSIPATES" ) then
+      local recapID;
+      recapID, unconsciousOnDeath = ...;
+      -- the player's own death is the line that links its death recap
+      if ( IsPlayerGuid(destGUID) ) then
+        lineColor = COMBATLOG_DEFAULT_COLORS.unitColoring[COMBATLOG_FILTER_MINE];
+        return C_DeathRecap.GetRecapLink(recapID), lineColor.r, lineColor.g, lineColor.b;
+      end
+
       -- Swap Source with Dest
       sourceName = destName;
       sourceGUID = destGUID;

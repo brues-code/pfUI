@@ -1194,31 +1194,43 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
     CreateBackdrop(xpsp3Frame)
     CreateBackdropShadow(xpsp3Frame)
 
-    StripTextures(xpsp3tooltip)
-    CreateBackdrop(xpsp3tooltip)
-    CreateBackdropShadow(xpsp3tooltip)
-
-    SkinCheckbox(xpsp3_checkButton_minimapButton)
-    SkinCheckbox(xpsp3_checkButton_modernNameplate)
-    SkinCheckbox(xpsp3_checkButton_prioritizeTargetNameplate)
-    SkinCheckbox(xpsp3_checkButton_prioritizeMarkedNameplate)
-    SkinCheckbox(xpsp3_checkButton_nameplateCombatFilter)
-    SkinCheckbox(xpsp3_checkButton_showInCombatNameplatesNearPlayer)
-    SkinCheckbox(xpsp3_checkButton_notify_flashTaskbarIcon)
-    SkinCheckbox(xpsp3_checkButton_notify_playSystemDefaultSound)
-    SkinCheckbox(xpsp3_checkButton_cameraPinHeight)
-
-    SkinButton(xpsp3_button_cameraHeight_raise)
-    SkinButton(xpsp3_button_cameraHeight_lower)
-    SkinButton(xpsp3_button_cameraPitch_up)
-    SkinButton(xpsp3_button_cameraPitch_down)
-    SkinButton(xpsp3_button_cameraHorizontalDisplacement_leftPlayer)
-    SkinButton(xpsp3_button_cameraHorizontalDisplacement_rightPlayer)
-    SkinButton(xpsp3_buttonCancel_resetCamera)
-    SkinButton(xpsp3_buttonCancel_close)
-
-    StripTextures(xpsp3_editBox_FPScap, "BACKGROUND")
-    CreateBackdrop(xpsp3_editBox_FPScap)
+    -- skin every widget in the window by its type, through the scroll frame and its rows, so the ones newer
+    -- versions add are skinned too. Inside the scroll frame a backdrop frame of its own draws over the widget's
+    -- check mark and text, so checkboxes and edit boxes get theirs on the widget itself (legacy).
+    local function skin(frame)
+      for _, child in pairs({ frame:GetChildren() }) do
+        local kind = child:GetObjectType()
+        if kind == "CheckButton" then
+          child:SetNormalTexture("")
+          child:SetPushedTexture("")
+          child:SetHighlightTexture("")
+          child:SetWidth(18)
+          child:SetHeight(18)
+          CreateBackdrop(child, nil, true)
+          -- the template's label overlaps the box by 2 pixels, which its padded texture hid
+          local label = child:GetName() and _G[child:GetName() .. "Text"]
+          if label then
+            label:ClearAllPoints()
+            label:SetPoint("LEFT", child, "RIGHT", 6, 0)
+          end
+        elseif kind == "Button" then
+          SkinButton(child)
+        elseif kind == "EditBox" then
+          StripTextures(child, true)
+          CreateBackdrop(child, nil, true)
+        elseif kind == "Slider" then
+          local name = child:GetName()
+          if name and string.find(name, "ScrollBar$") then
+            SkinScrollbar(child)
+          else
+            SkinSlider(child)
+          end
+        elseif kind == "Frame" or kind == "ScrollFrame" then
+          skin(child)
+        end
+      end
+    end
+    skin(xpsp3Frame)
   end)
 
 end)

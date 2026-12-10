@@ -113,9 +113,10 @@ function pfUI.api.ScanAuraSlots(unit, filter, buf, max)
 end
 
 -- [ IsPlayerGuid ]
--- Returns whether a GUID or unit token refers to the local player.
--- guid         [string]        A unit GUID (or unitID) to test.
--- return:      [bool]          true if it is the player otherwise "false"
+-- Returns whether a GUID is the local player's. Not a unit token: the
+-- player's GUID is known before addons load, so compare GUIDs with this.
+-- guid         [string]        A unit GUID to test.
+-- return:      [bool]          true if it is the player, otherwise false
 pfUI.api.IsPlayerGuid = _G.IsPlayerGuid
 
 -- [ GetUnbuffedRoster ]
@@ -1122,7 +1123,13 @@ function pfUI.api.CreateBackdrop(f, inset, legacy, transp, backdropSetting)
 
     f.backdrop:SetPoint("TOPLEFT", f, "TOPLEFT", -border, border)
     f.backdrop:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", border, -border)
-    f.backdrop:SetBackdrop(backdrop)
+    -- SetBackdrop rebuilds every piece even for the same table, and is where
+    -- repeated CreateBackdrop calls spend most of their time. Only this
+    -- function sets f.backdrop's backdrop, so a frame that has it keeps it.
+    if f.backdrop.pfbackdrop ~= backdrop then
+      f.backdrop:SetBackdrop(backdrop)
+      f.backdrop.pfbackdrop = backdrop
+    end
     f.backdrop:SetBackdropColor(br, bg, bb, ba)
     f.backdrop:SetBackdropBorderColor(er, eg, eb , ea)
 

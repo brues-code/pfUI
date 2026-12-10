@@ -41,3 +41,22 @@ pfUI_locale["zhCN"]["lossofcontrol"] = {
   LOSS_OF_CONTROL_DISPLAY_SILENCE = "沉默",
   LOSS_OF_CONTROL_DISPLAY_STUN = "昏迷",
 }
+
+-- Modern GlobalStrings (CN) that the talent planner reads
+-- and the 1.12 client lacks. Generated; do not edit by hand.
+pfUI_locale["zhCN"]["talents"] = {
+  CONFIRM_LEARN_PREVIEW_TALENTS = "你确定要学习这些天赋吗？",
+  GAMEPAD_TALENT_REMOVE_POINT = "移除点",
+  HUD_CLASS_TALENTS_IMPORT_DIALOG_NAME_LABEL = "新配置名称",
+  HUD_CLASS_TALENTS_IMPORT_INSTRUCTIONS = "在此粘贴配置代码",
+  HUD_CLASS_TALENTS_IMPORT_LOADOUT_ACCEPT_BUTTON = "导入",
+  HUD_ClASS_TALENTS_EDIT_LOADOUT_CONFIRM_DELETE = "你确定要删除配置%s吗？",
+  LEARN = "学习",
+  LOADOUT_ERROR_BAD_STRING = "错误：无效的配置代码",
+  LOADOUT_ERROR_WRONG_SPEC = "错误：你尝试导入的配置来自不同的专精",
+  PREVIEW_TALENT_CHANGES = "预览天赋改变",
+  TALENT_FRAME_DROP_DOWN_EXPORT = "分享",
+  TALENT_FRAME_DROP_DOWN_IMPORT = "导入",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT = "新配置",
+  TALENT_FRAME_DROP_DOWN_NEW_LOADOUT_PROMPT = "输入新配置的名称",
+}

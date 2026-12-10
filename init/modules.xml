@@ -12,9 +12,12 @@
   <Include file="..\modules\chat.lua"/>
   <Include file="..\modules\combatlog.lua"/>
   <Include file="..\modules\combatlog_config.lua"/>
+  <Include file="..\modules\deathrecap.lua"/>
   <Include file="..\modules\whisperproxy.lua"/>
   <Include file="..\modules\chatcopy.lua"/>
+  <Include file="..\modules\autocomplete.lua"/>
   <Include file="..\modules\bubbles.lua"/>
+  <Include file="..\modules\talentplanner.lua"/>
   <Include file="..\modules\addons.lua"/>
   <Include file="..\modules\minimap.lua"/>
   <Include file="..\modules\panel.lua"/>
