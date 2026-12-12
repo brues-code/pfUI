@@ -280,6 +280,7 @@ pfUI:RegisterModule("bags", function ()
           frame.chatWasOpen = false
         end
         PlaySound("INTERFACESOUND_BACKPACKCLOSE")
+        frame.closeOnItemContextEnd = nil
         if frame.opened then
           frame.opened = nil
           pfUI.events:TriggerEvent("bag:closed", object)
@@ -401,12 +402,44 @@ pfUI:RegisterModule("bags", function ()
     end
   end
 
-  -- dim the slots that the bag search (C_Container.SetItemSearch) filters out
+  -- dim the slots that the bag search (C_Container.SetItemSearch) filters out,
+  -- and those the enchant, oil or stone that waits for an item cannot go on
   local searchInfo = {}
+  local itemLocation = ItemLocation:CreateEmpty()
+  local MISMATCH = ItemButtonUtil.ItemContextMatchResult.Mismatch
   function pfUI.bag:UpdateSlotSearch(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot, searchInfo)
-    pfUI.bags[bag].slots[slot].frame:SetAlpha(info and info.isFiltered and .25 or 1)
+    itemLocation:SetBagAndSlot(bag, slot)
+    local dim = info and (info.isFiltered or ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH)
+    pfUI.bags[bag].slots[slot].frame:SetAlpha(dim and .25 or 1)
   end
+
+  ItemButtonUtil.RegisterCallback(ItemButtonUtil.Event.ItemContextChanged, function()
+    pfUI.bag.delay.UpdateSearch = true
+    ScheduleFlush()
+  end)
+
+  -- Opens the backpack when the enchant that waits for an item can go on
+  -- something in it, and closes it again once the enchant stops waiting.
+  pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
+    local backpack = pfUI.bag.right
+    if backpack:IsShown() then return end
+    for bag = 0, NUM_BAG_FRAMES do
+      if ItemButtonUtil.GetItemContextMatchResultForContainer(bag) == ItemButtonUtil.ItemContextMatchResult.Match then
+        backpack:Show()
+        backpack.closeOnItemContextEnd = true
+        return
+      end
+    end
+  end)
+
+  pfUI.events:RegisterFrameEventAndCallback("UPDATE_SPELL_TARGET_ITEM_CONTEXT", function()
+    local backpack = pfUI.bag.right
+    if backpack.closeOnItemContextEnd and not ItemButtonUtil.HasItemContext() then
+      backpack.closeOnItemContextEnd = nil
+      backpack:Hide()
+    end
+  end)
 
   function pfUI.bag:UpdateSearch()
     for bag = -2, 11 do

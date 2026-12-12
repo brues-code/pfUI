@@ -92,7 +92,16 @@ pfUI:RegisterSkin("Character", function ()
       CharacterFrameTab3:SetPoint("LEFT", HasPetUI() and CharacterFrameTab2 or CharacterFrameTab1, "RIGHT", border*2 + 1, 0)
     end
 
+    -- dim the slots the enchant, oil or stone that waits for an item cannot go on
+    local itemLocation = ItemLocation:CreateEmpty()
+    local MISMATCH = ItemButtonUtil.ItemContextMatchResult.Mismatch
+    local function UpdateSlotItemContext(slot)
+      itemLocation:SetEquipmentSlot(slot:GetID())
+      slot:SetAlpha(ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH and .25 or 1)
+    end
+
     local function RefreshCharacterSlot(slot)
+      UpdateSlotItemContext(slot)
       local slotId = slot:GetID()
       local itemID = GetInventoryItemID("player", slotId)
       if slot and slot.backdrop then
@@ -166,6 +175,33 @@ pfUI:RegisterSkin("Character", function ()
     end)
 
     hooksecurefunc("PetTab_Update", RefreshPetPosition)
+
+    ItemButtonUtil.RegisterCallback(ItemButtonUtil.Event.ItemContextChanged, function()
+      for _, slotName in pairs(slots) do
+        UpdateSlotItemContext(_G["Character"..slotName])
+      end
+    end)
+
+    -- Opens the character frame when the enchant that waits for an item can
+    -- go on something equipped, and closes it again once the enchant stops
+    -- waiting.
+    local closeOnItemContextEnd
+    pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
+      if CharacterFrame:IsShown() then return end
+      ShowCharacterFrameIfMatchesContext()
+      closeOnItemContextEnd = CharacterFrame:IsShown()
+    end)
+
+    pfUI.events:RegisterFrameEventAndCallback("UPDATE_SPELL_TARGET_ITEM_CONTEXT", function()
+      if closeOnItemContextEnd and not ItemButtonUtil.HasItemContext() then
+        closeOnItemContextEnd = nil
+        HideUIPanel(CharacterFrame)
+      end
+    end)
+
+    CharacterFrame:HookScript("OnHide", function()
+      closeOnItemContextEnd = nil
+    end)
 
     StripTextures(PaperDollFrame)
     StripTextures(CharacterAttributesFrame)
