@@ -421,9 +421,10 @@ pfUI:RegisterModule("bags", function ()
 
   -- Opens the backpack when the enchant that waits for an item can go on
   -- something in it, and closes it again once the enchant stops waiting.
+  -- While trading, the enchant is meant for the trade window.
   pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
     local backpack = pfUI.bag.right
-    if backpack:IsShown() then return end
+    if backpack:IsShown() or TradeFrame:IsShown() then return end
     for bag = 0, NUM_BAG_FRAMES do
       if ItemButtonUtil.GetItemContextMatchResultForContainer(bag) == ItemButtonUtil.ItemContextMatchResult.Match then
         backpack:Show()

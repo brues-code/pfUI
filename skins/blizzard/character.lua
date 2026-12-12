@@ -182,12 +182,20 @@ pfUI:RegisterSkin("Character", function ()
       end
     end)
 
+    -- Opening the character frame must not close another panel: a trade the
+    -- enchant is meant for, or the Enchanting window (doublewide) when there
+    -- is no room to its right.
+    local function HasRoomForCharacterFrame()
+      if GetUIPanel("left") or GetUIPanel("center") or GetUIPanel("right") then return false end
+      return not GetUIPanel("doublewide") or CanShowRightUIPanel(CharacterFrame)
+    end
+
     -- Opens the character frame when the enchant that waits for an item can
     -- go on something equipped, and closes it again once the enchant stops
     -- waiting.
     local closeOnItemContextEnd
     pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
-      if CharacterFrame:IsShown() then return end
+      if CharacterFrame:IsShown() or not HasRoomForCharacterFrame() then return end
       ShowCharacterFrameIfMatchesContext()
       closeOnItemContextEnd = CharacterFrame:IsShown()
     end)
