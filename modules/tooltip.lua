@@ -272,12 +272,25 @@ pfUI:RegisterModule("tooltip", function ()
   -- world unit stops naming it once the cursor leaves, so a fading tooltip is
   -- left to fade -- and waits a frame: the rebuild re-points this frame's
   -- registration, which the dispatch is still walking.
+  -- The rebuild is a fresh show -- hidden, owned again, set -- because
+  -- addons such as pfQuest and Questie add their lines from the OnShow of a
+  -- child frame, which a SetUnit on a shown tooltip never fires. Hide forgets
+  -- the owner and ANCHOR_NONE clears the points, so a tooltip the default
+  -- anchor placed (ANCHOR_NONE, or ANCHOR_CURSOR in pfUI's cursor mode) is
+  -- placed by it again; any other keeps its anchor type.
   local function Retarget()
     local _, unit = GameTooltip:GetUnit()
     local _, guid = GameTooltip:GetUnitGUID()
-    if unit and GameTooltip:IsShown() and UnitGUID(unit) == guid then
-      GameTooltip:SetUnit(unit)
+    if not unit or not GameTooltip:IsShown() or UnitGUID(unit) ~= guid then return end
+
+    local owner, anchor = GameTooltip:GetOwner(), GameTooltip:GetAnchorType()
+    GameTooltip:Hide()
+    if anchor == "ANCHOR_NONE" or anchor == "ANCHOR_CURSOR" then
+      GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+    else
+      GameTooltip:SetOwner(owner, anchor)
     end
+    GameTooltip:SetUnit(unit)
   end
 
   pfUI.tooltip.retarget = CreateFrame("Frame")
