@@ -9,7 +9,7 @@ pfUI:RegisterModule("actionbar", function ()
   local rawborder, border = GetBorderSize("actionbars")
   local bpad = rawborder > 1 and border - GetPerfectPixel() or GetPerfectPixel()
 
-  local passcache = { } -- contains the passes over the visible buttons that shall run later -> [pass] = true
+  local passcache = { } -- contains the passes over the buttons that shall run later -> [pass] = true
   local updatecache = { } -- contains a list of buttons slots that shall be refreshed later -> [slot] = true
   local buttoncache = { } -- contains a list of all buttons ever created -> [slot] = frame
 
@@ -93,7 +93,7 @@ pfUI:RegisterModule("actionbar", function ()
     ["UPDATE_BINDINGS"] = "bindings",
   }
 
-  -- events that refresh every button
+  -- events that refresh every button, shown or hidden
   local global_events = {
     ["PLAYER_ENTERING_WORLD"] = true,
     ["ACTIONBAR_SLOT_CHANGED"] = true,
@@ -610,7 +610,9 @@ pfUI:RegisterModule("actionbar", function ()
 
   -- Updates wait for the next frame, so the events of one frame share one
   -- pass. Passes and full updates skip hidden bars, which catch up as they
-  -- show (BarShowHide). The shown buttons of a bar are its first `count` ones.
+  -- show (BarShowHide), except the "all" pass, which updates every button:
+  -- a bar hidden at login need not see an OnShow that catches it up.
+  -- The shown buttons of a bar are its first `count` ones.
   local scheduled
 
   -- calls func on the buttons that show a slot: its own button and the main
@@ -635,8 +637,19 @@ pfUI:RegisterModule("actionbar", function ()
     scheduled = nil
 
     local inventory, cooldown, state = passcache.inventory, passcache.cooldown, passcache.state
-    local stance, bindings = passcache.stance, passcache.bindings
+    local stance, bindings, all = passcache.stance, passcache.bindings, passcache.all
     table.wipe(passcache)
+
+    if all then
+      table.wipe(updatecache)
+      for i = 1, 12 do
+        local bar = bars[i]
+        for j = 1, bar.count do
+          ButtonRangeWatch(bar[j])
+          ButtonFullUpdate(bar[j])
+        end
+      end
+    end
 
     if inventory or cooldown or state then
       for i = 1, 12 do
@@ -765,9 +778,7 @@ pfUI:RegisterModule("actionbar", function ()
     -- refresh every button and its keybind
     if global_events[event] then
       QueuePass("bindings")
-      for slot in pairs(buttoncache) do
-        QueueSlot(slot)
-      end
+      QueuePass("all")
     end
   end
 
