@@ -77,6 +77,7 @@ pfUI:RegisterModule("bags", function ()
   pfUI.bag:RegisterEvent("BANKFRAME_OPENED")
   pfUI.bag:RegisterEvent("ITEM_LOCK_CHANGED")
   pfUI.bag:RegisterEvent("SPELLS_CHANGED")
+  pfUI.bag:RegisterEvent("MERCHANT_SHOW")
   pfUI.bag:RegisterEvent("MERCHANT_CLOSED")
   pfUI.bag:RegisterEvent("INVENTORY_SEARCH_UPDATE")
 
@@ -185,6 +186,11 @@ pfUI:RegisterModule("bags", function ()
 
     if event == "BANKFRAME_CLOSED" then
       pfUI.bag.left:Hide()
+    end
+
+    if event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
+      this.atMerchant = event == "MERCHANT_SHOW"
+      this.delay.UpdateSearch = true
     end
 
     if event == "MERCHANT_CLOSED" then
@@ -403,14 +409,16 @@ pfUI:RegisterModule("bags", function ()
   end
 
   -- dim the slots that the bag search (C_Container.SetItemSearch) filters out,
-  -- and those the enchant, oil or stone that waits for an item cannot go on
+  -- those the enchant, oil or stone that waits for an item cannot go on,
+  -- and, at a merchant, those that cannot be sold
   local searchInfo = {}
   local itemLocation = ItemLocation:CreateEmpty()
   local MISMATCH = ItemButtonUtil.ItemContextMatchResult.Mismatch
   function pfUI.bag:UpdateSlotSearch(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot, searchInfo)
     itemLocation:SetBagAndSlot(bag, slot)
-    local dim = info and (info.isFiltered or ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH)
+    local dim = info and (info.isFiltered or (pfUI.bag.atMerchant and info.hasNoValue)
+      or ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH)
     pfUI.bags[bag].slots[slot].frame:SetAlpha(dim and .25 or 1)
   end
 
