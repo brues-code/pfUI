@@ -801,27 +801,25 @@ pfUI:RegisterModule("thirdparty-vanilla", function()
   HookAddon("SortBags", function()
     if C.thirdparty.sortbags.enable == "0" then return end
 
-    EventUtil.RegisterOnceFrameEventAndCallback("PLAYER_ENTERING_WORLD", function()
-      pfUI.thirdparty.RegisterBagSort("SortBags",
-        function()
-          SortBags()
-        end,
-        function()
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(GetAddOnMetadata("SortBags","Title"))
-          GameTooltip:AddLine(GetAddOnMetadata("SortBags","Notes"),1,1,1)
-          GameTooltip:Show()
-        end,
-        function()
-          SortBankBags()
-        end,
-        function()
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(GetAddOnMetadata("SortBags","Title"))
-          GameTooltip:AddLine(GetAddOnMetadata("SortBags","Notes"),1,1,1)
-          GameTooltip:Show()
-        end)
-    end)
+    pfUI.thirdparty.RegisterBagSort("SortBags",
+      function()
+        SortBags()
+      end,
+      function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(GetAddOnMetadata("SortBags","Title"))
+        GameTooltip:AddLine(GetAddOnMetadata("SortBags","Notes"),1,1,1)
+        GameTooltip:Show()
+      end,
+      function()
+        SortBankBags()
+      end,
+      function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(GetAddOnMetadata("SortBags","Title"))
+        GameTooltip:AddLine(GetAddOnMetadata("SortBags","Notes"),1,1,1)
+        GameTooltip:Show()
+      end)
   end)
 
   HookAddon("FlightMap", function()

@@ -130,6 +130,22 @@ pfUI:RegisterModule("bags", function ()
     ScheduleFlush()
   end
 
+  function pfUI.bag:SortBags()
+    if self.sortBags then
+      self.sortBags()
+    else
+      C_Container.SortBags()
+    end
+  end
+
+  function pfUI.bag:SortBankBags()
+    if self.sortBankBags then
+      self.sortBankBags()
+    else
+      C_Container.SortBankBags()
+    end
+  end
+
   pfUI.bag:SetScript("OnEvent", function()
     ScheduleFlush()
 
@@ -273,8 +289,8 @@ pfUI:RegisterModule("bags", function ()
           frame.chatWasOpen = true
           chat:Hide()
         end
-        if C.appearance.bags.autoSortOnOpen == "1" then
-          C_Container.SortBags()
+        if object ~= "bank" and C.appearance.bags.autoSortOnOpen == "1" then
+          pfUI.bag:SortBags()
         end
         pfUI.bag:CreateBags(object)
         PlaySound("INTERFACESOUND_BACKPACKOPEN")
@@ -1035,9 +1051,13 @@ pfUI:RegisterModule("bags", function ()
         frame.sort:SetScript("OnEnter", function ()
           frame.sort.backdrop:SetBackdropBorderColor(1,1,.25,1)
           frame.sort.texture:SetVertexColor(1,1,.25,1)
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(T["Sort Bags"])
-          GameTooltip:Show()
+          if pfUI.bag.sortBagsTooltip then
+            pfUI.bag.sortBagsTooltip()
+          else
+            GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+            GameTooltip:SetText(T["Sort Bags"])
+            GameTooltip:Show()
+          end
         end)
 
         frame.sort:SetScript("OnLeave", function ()
@@ -1049,7 +1069,7 @@ pfUI:RegisterModule("bags", function ()
         end)
 
         frame.sort:SetScript("OnClick", function()
-          C_Container.SortBags()
+          pfUI.bag:SortBags()
         end)
       end
 
@@ -1201,9 +1221,13 @@ pfUI:RegisterModule("bags", function ()
         frame.sort:SetScript("OnEnter", function ()
           frame.sort.backdrop:SetBackdropBorderColor(1,1,.25,1)
           frame.sort.texture:SetVertexColor(1,1,.25,1)
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(T["Sort Bank"])
-          GameTooltip:Show()
+          if pfUI.bag.sortBankTooltip then
+            pfUI.bag.sortBankTooltip()
+          else
+            GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+            GameTooltip:SetText(T["Sort Bank"])
+            GameTooltip:Show()
+          end
         end)
 
         frame.sort:SetScript("OnLeave", function ()
@@ -1215,7 +1239,7 @@ pfUI:RegisterModule("bags", function ()
         end)
 
         frame.sort:SetScript("OnClick", function()
-          C_Container.SortBankBags()
+          pfUI.bag:SortBankBags()
         end)
       end
     end
