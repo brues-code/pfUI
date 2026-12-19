@@ -76,6 +76,8 @@ pfUI:RegisterModule("actionbar", function ()
     -- action slots take ACTION_USABLE_CHANGED; the stance buttons still
     -- need a pass on this one
     ["ACTIONBAR_UPDATE_USABLE"] = "stance",
+    -- the pet's power decides which of its spells it can afford
+    ["UNIT_POWER_UPDATE"] = "pet",
     ["ACTIONBAR_UPDATE_STATE"] = "state",
     -- the active border of attack, auto repeat and tradeskill actions
     ["PLAYER_ENTER_COMBAT"] = "state",
@@ -518,7 +520,10 @@ pfUI:RegisterModule("actionbar", function ()
       _, _, _, usable = GetShapeshiftFormInfo(sid)
       oom = nil
     elseif self.bar == 12 then
-      usable, oom = true, nil
+      -- a pet that cannot act desaturates the whole bar (ButtonSlotUpdate);
+      -- a slot it cannot use while it can act is a spell it cannot afford
+      usable = true
+      oom = not GetPetActionSlotUsable(sid) and GetPetActionsUsable()
     else
       usable, oom = IsUsableAction(sid)
     end
@@ -635,11 +640,19 @@ pfUI:RegisterModule("actionbar", function ()
     if button:IsVisible() then pfUI.bars.ButtonFullUpdate(button) end
   end
 
+  -- the usable state of a shown bar's buttons
+  local function BarUsableUpdate(bar)
+    if not bar:IsVisible() then return end
+    for j = 1, bar.count do
+      ButtonUsableUpdate(bar[j])
+    end
+  end
+
   local function Flush()
     flusher:Hide()
 
     local inventory, cooldown, state = passcache.inventory, passcache.cooldown, passcache.state
-    local stance, bindings = passcache.stance, passcache.bindings
+    local stance, pet, bindings = passcache.stance, passcache.pet, passcache.bindings
     table.wipe(passcache)
 
     if inventory or cooldown or state then
@@ -657,10 +670,10 @@ pfUI:RegisterModule("actionbar", function ()
       end
     end
 
-    if stance and not inventory and bars[11]:IsVisible() then
-      for j = 1, bars[11].count do
-        ButtonUsableUpdate(bars[11][j])
-      end
+    -- the inventory pass already covers the usable state of every bar
+    if not inventory then
+      if stance then BarUsableUpdate(bars[11]) end
+      if pet then BarUsableUpdate(bars[12]) end
     end
 
     -- the keybinds of hidden buttons as well, as they don't catch up on them
@@ -775,12 +788,13 @@ pfUI:RegisterModule("actionbar", function ()
     end
   end
 
-  -- The only unit events in the tables above; both concern the player alone.
-  -- Each register replaces the units, so these must not also go through a
-  -- plain RegisterEvent, which would clear the filter.
+  -- The only unit events in the tables above, each for one unit. Each
+  -- register replaces the units, so these must not also go through a plain
+  -- RegisterEvent, which would clear the filter.
   local event_units = {
     ["UNIT_INVENTORY_CHANGED"] = "player",
     ["UNIT_PET"] = "player",
+    ["UNIT_POWER_UPDATE"] = "pet",
   }
 
   local function RegisterBarEvent(event)
