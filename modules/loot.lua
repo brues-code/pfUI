@@ -538,6 +538,14 @@ pfUI:RegisterModule("loot", function ()
       RefreshMasterLootMenu()
     end
 
+    -- A corpse can open with nothing in it for this player: in group loot, what is left
+    -- belongs to another member's turn. There is nothing to show, so it is closed again.
+    if event == "LOOT_OPENED" and GetNumLootItems() == 0 then
+      CloseLoot()
+      UIErrorsFrame:AddMessage(ERR_LOOT_GONE, 1, .1, .1, 1)
+      return
+    end
+
     if event == "LOOT_OPENED" then
       ShowUIPanel(this)
 
