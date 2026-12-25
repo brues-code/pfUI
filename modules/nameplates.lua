@@ -148,6 +148,7 @@ pfUI:RegisterModule("nameplates", function ()
     cfg.totemicons = N.totemicons == "1"
     cfg.cpdisplay = N.cpdisplay == "1"
     cfg.showguildname = N.showguildname == "1"
+    cfg.showpvpicon = N.showpvpicon == "1"
     cfg.abbrevname = C.unitframes.abbrevname == "1"
     cfg.friendclassnamec = N.friendclassnamec == "1"
     -- the plate castbars' text bindings hold this formatter, so they pick the
@@ -512,15 +513,19 @@ pfUI:RegisterModule("nameplates", function ()
     return name
   end
 
-  -- Name, and the guild or subname line under it. Returns whether the name
-  -- changed, and whether the guild line came or went, which moves the
-  -- name-only anchors.
-  local function ApplyName(plate, name, guild)
+  -- Name, with the PvP emblem before it, and the guild or subname line under
+  -- it. Returns whether the name changed, and whether the guild line came or
+  -- went, which moves the name-only anchors.
+  local function ApplyName(plate, name, guild, pvpicon)
     local renamed, relayout
     if name ~= plate.rawname then
       plate.rawname = name
-      plate.name:SetText(GetNameString(name))
       renamed = true
+    end
+    if renamed or pvpicon ~= plate.pvpicon then
+      plate.pvpicon = pvpicon
+      local text = GetNameString(name)
+      plate.name:SetText(pvpicon and pvpicon .. " " .. text or text)
     end
 
     if guild then
@@ -549,7 +554,7 @@ pfUI:RegisterModule("nameplates", function ()
   local function ReadName(plate)
     local unit = plate.unit
     local guild = cfg.showguildname and (plate.player and GetGuildInfo(unit) or UnitSubName(unit)) or nil
-    return ApplyName(plate, UnitName(unit), guild)
+    return ApplyName(plate, UnitName(unit), guild, cfg.showpvpicon and GetPVPIcon(unit) or nil)
   end
 
   -- UNIT_NAME_UPDATE. The layout follows when the guild line moved, or a
@@ -562,6 +567,11 @@ pfUI:RegisterModule("nameplates", function ()
       if plate.creatureType == 11 then relayout = true end
     end
     if relayout then UpdateLayout(plate) end
+  end
+
+  -- UNIT_FLAGS / UNIT_FACTION: the PvP flag can change with either
+  local function UpdatePVPIcon(plate)
+    if cfg.showpvpicon and GetPVPIcon(plate.unit) ~= plate.pvpicon then UpdateName(plate) end
   end
 
   -- the level, "??" at 0 or below, and the classification's mark
@@ -1069,9 +1079,15 @@ pfUI:RegisterModule("nameplates", function ()
     UNIT_HEALTH = UpdateHealth,
     UNIT_MAXHEALTH = UpdateHealth,
     UNIT_AURA_DELTA = UpdateDebuffs,
-    UNIT_FLAGS = UpdateFlags,
+    UNIT_FLAGS = function(plate)
+      UpdateFlags(plate)
+      UpdatePVPIcon(plate)
+    end,
     UNIT_DYNAMIC_FLAGS = UpdateTapped,
-    UNIT_FACTION = UpdateUnitType,
+    UNIT_FACTION = function(plate)
+      UpdateUnitType(plate)
+      UpdatePVPIcon(plate)
+    end,
     UNIT_LEVEL = UpdateLevel,
     UNIT_CLASSIFICATION_CHANGED = UpdateLevel,
     UNIT_NAME_UPDATE = UpdateName,
@@ -1531,6 +1547,7 @@ pfUI:RegisterModule("nameplates", function ()
         } },
       { name = UnitName("player"), guild = GetGuildInfo("player") or GUILD,
         unittype = "FRIENDLY_PLAYER", class = UnitClassBase("player"), creatureType = 7,
+        pvpicon = GetFactionIcon(UnitRaceBase("player")),
         level = level, hp = floor(hpmax * .85), hpmax = hpmax },
     }
   end
@@ -1551,7 +1568,7 @@ pfUI:RegisterModule("nameplates", function ()
     plate.creatureType = s.creatureType
     plate.incombat = s.target
 
-    ApplyName(plate, s.name, cfg.showguildname and s.guild or nil)
+    ApplyName(plate, s.name, cfg.showguildname and s.guild or nil, cfg.showpvpicon and s.pvpicon or nil)
     ApplyLevel(plate, s.level, s.elite)
     plate.hp, plate.hpmax, plate.fullhp = s.hp, s.hpmax, s.hp == s.hpmax
     ApplyHealth(plate)

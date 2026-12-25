@@ -182,7 +182,7 @@ end
 function pfUI.api.GetPVPIcon(unit)
   if UnitIsPVPFreeForAll(unit) then return FFA_ICON end
   local faction = UnitIsPVP(unit) and UnitFactionGroup(unit)
-  return faction and FACTION_ICON[faction]
+  return faction and FACTION_ICON[faction] or nil
 end
 
 -- [ strvertical ]
