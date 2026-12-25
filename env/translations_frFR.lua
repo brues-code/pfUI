@@ -829,6 +829,7 @@ pfUI_translation["frFR"] = {
   ["Show Timer"] = nil,
   ["Show Timer Text"] = nil,
   ["Show Timestamps In Chat Copy"] = nil,
+  ["Show Tooltip Icons"] = nil,
   ["Show Totems Indicators"] = "Afficher les indicateurs des totems",
   ["Show Unit Buffs"] = nil,
   ["Show Unit IDs"] = nil,

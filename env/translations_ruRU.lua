@@ -942,6 +942,7 @@ pfUI_translation["ruRU"] = {
   ["Show Timer"] = "Показывать таймер",
   ["Show Timer Text"] = "Показывать текст таймера",
   ["Show Timestamps In Chat Copy"] = "Показывать время при копировании чата",
+  ["Show Tooltip Icons"] = nil,
   ["Show Totems Indicators"] = "Показывать индикаторы тотемов",
   ["Show Unit Buffs"] = "Показывать баффы юнита",
   ["Show Unit IDs"] = "Показывать ID юнитов",

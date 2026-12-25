@@ -161,6 +161,7 @@ local FACTION_ICON = {
   Alliance = "|TInterface\\TargetingFrame\\UI-PVP-Alliance:0:0:0:0:64:64:5:37:3:35|t",
   Horde    = "|TInterface\\TargetingFrame\\UI-PVP-Horde:0:0:0:0:64:64:5:37:3:35|t",
 }
+local FFA_ICON = "|TInterface\\TargetingFrame\\UI-PVP-FFA:0:0:0:0:64:64:5:37:3:35|t"
 
 -- [ GetFactionIcon ]
 -- Resolves an inline faction emblem from the englishRace key stored in L["race"].
@@ -170,6 +171,18 @@ function pfUI.api.GetFactionIcon(raceKey)
   local info = raceKey and L["race"][raceKey]
   if not info then return "" end
   return FACTION_ICON[info.faction] or ""
+end
+
+-- [ GetPVPIcon ]
+-- Builds the inline emblem of a unit flagged for PvP, as the target frame
+-- shows it: the free-for-all emblem, or the one of the unit's faction.
+-- 'unit'       [string]        the unitstring
+-- return:      [string]        inline texture escape, or nil for a unit that is
+--                              not flagged or belongs to neither faction
+function pfUI.api.GetPVPIcon(unit)
+  if UnitIsPVPFreeForAll(unit) then return FFA_ICON end
+  local faction = UnitIsPVP(unit) and UnitFactionGroup(unit)
+  return faction and FACTION_ICON[faction]
 end
 
 -- [ strvertical ]

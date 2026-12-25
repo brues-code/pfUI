@@ -937,6 +937,7 @@ pfUI_translation["zhCN"] = {
   ["Show Timer"] = "显示计时器",
   ["Show Timer Text"] = "显示计时器文本",
   ["Show Timestamps In Chat Copy"] = nil,
+  ["Show Tooltip Icons"] = nil,
   ["Show Totems Indicators"] = "显示图腾指示器",
   ["Show Unit Buffs"] = nil,
   ["Show Unit IDs"] = nil,
