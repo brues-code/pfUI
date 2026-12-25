@@ -770,19 +770,61 @@ pfUI:RegisterModule("chat", function ()
   -- The gsub callback for the start of an item link (its colour and item ID):
   -- the item's icon in front of it. Each start is built once and reused, so
   -- a link seen again makes no new strings. An item the client has not
-  -- cached shows a question mark, left out of the reuse so the icon shows
-  -- once the item is known.
+  -- cached shows a question mark and is asked for once; when it loads,
+  -- FillItemIcons puts the icon in place of the question mark.
   local itemLinkStarts = {}
+  local requestedItems = {}
+  local hasUnknownIcons = false
+  local OnItemLoaded
   local function AddItemIcon(start, id)
     local cached = itemLinkStarts[start]
     if cached then return cached end
-    local icon = C_Item.GetItemIconByID(tonumber(id))
+    id = tonumber(id)
+    local icon = C_Item.GetItemIconByID(id)
     if not icon then
+      hasUnknownIcons = true
+      if not requestedItems[id] then
+        requestedItems[id] = true
+        ItemEventListener:AddCallback(id, OnItemLoaded)
+      end
       return unknownItemIcon .. start
     end
     cached = ItemIconMarkup(icon) .. start
     itemLinkStarts[start] = cached
     return cached
+  end
+
+  -- [ FillItemIcons ]
+  -- Returns a chat line with the question marks of the items known by now
+  -- replaced by their icons.
+  local unknownItemPattern = unknownItemIcon:gsub("(%p)", "%%%1") .. "(|c%x%x%x%x%x%x%x%x|Hitem:(%d+))"
+  function pfUI.chat.FillItemIcons(text)
+    if not text:find(unknownItemIcon, 1, true) then return text end
+    return (text:gsub(unknownItemPattern, AddItemIcon))
+  end
+
+  -- A printed message can't be changed, but the lines a chat frame shows are
+  -- its font strings. The frame writes the message back into them whenever it
+  -- refreshes, so this runs after each refresh as well as on an item's load.
+  local function FillShownItemIcons(frame)
+    if not hasUnknownIcons or frame.pfCombatLog then return end
+    for i = 1, frame:GetNumRegions() do
+      local region = select(i, frame:GetRegions())
+      if region:GetObjectType() == "FontString" then
+        local text = region:GetText()
+        local filled = text and pfUI.chat.FillItemIcons(text)
+        if filled ~= text then
+          region:SetText(filled)
+        end
+      end
+    end
+  end
+
+  function OnItemLoaded(_, success)
+    if not success then return end
+    for i=1, NUM_CHAT_WINDOWS do
+      FillShownItemIcons(_G["ChatFrame"..i])
+    end
   end
 
   -- the timestamp of the current second
@@ -901,6 +943,7 @@ pfUI:RegisterModule("chat", function ()
         local num = frame:GetNumMessages()
         for index = num, math.max(1, num - HISTORY_LINES + 1), -1 do
           local text, r, g, b, _, restored = frame:GetMessageInfo(index)
+          text = pfUI.chat.FillItemIcons(text)
           -- lines written back from the history are dimmed already
           if not restored then
             -- an incoming whisper is in the whisper colour, not its own
@@ -930,13 +973,14 @@ pfUI:RegisterModule("chat", function ()
         -- write history to chat, newest first, above the lines already there;
         -- after the colour come the id slot and the mark SaveChatHistory reads
         for _, msg in ipairs(GetChatHistory()[i] or {}) do
-          _G["ChatFrame"..i]:BackFillMessage(msg, .7,.7,.7, nil, true)
+          _G["ChatFrame"..i]:BackFillMessage(pfUI.chat.FillItemIcons(msg), .7,.7,.7, nil, true)
         end
       end
 
       -- add chat parse hooks
       _G["ChatFrame"..i].HookAddMessage = _G["ChatFrame"..i].AddMessage
       _G["ChatFrame"..i].AddMessage = AddMessage
+      _G["ChatFrame"..i]:AddOnDisplayRefreshedCallback(FillShownItemIcons)
     end
   end
 

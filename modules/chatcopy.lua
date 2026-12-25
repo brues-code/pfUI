@@ -74,6 +74,7 @@ pfUI:RegisterModule("chatcopy", function ()
         local lines = {}
         for index=1, frame:GetNumMessages() do
           local text, r, g, b = frame:GetMessageInfo(index)
+          text = pfUI.chat.FillItemIcons(text)
           if C.chat.text.copytime == "0" then
             text = pfUI.chat.StripTimestamp(text)
           end
