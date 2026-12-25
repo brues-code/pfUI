@@ -167,6 +167,11 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
       "20x2:" .. "20x2",
       "40x1:" .. "40x1",
     },
+    ["uf_raidfill"] = {
+        "HORIZONTAL:" .. T["Horizontal"],
+        "VERTICAL:" .. T["Vertical 1->5"],
+        "VERTICALR:" .. T["Vertical 5->1"],
+    },
     ["uf_powerbar_position"] = {
       "TOPLEFT:" .. T["Left"],
       "TOP:" .. T["Center"],
@@ -1311,7 +1316,7 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
       if c == "raid" or c == "raidpet" then
         p:Header(T["Layout"])
         p:Dropdown(T["Raid Layout"], f, "raidlayout", D.uf_raidlayout, U["raid"])
-        p:Dropdown(T["Raid Fill Direction"], f, "raidfill", D.orientation, U["raid"])
+        p:Dropdown(T["Raid Fill Direction"], f, "raidfill", D.uf_raidfill, U["raid"])
         if c == "raid" then
           p:Checkbox(T["Grow Right To Left"], f, "raidgrowleft", U["raid"])
         end
@@ -1355,15 +1360,19 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
       p:Number(T["Power Bar Y-Offset"], f, "poffy", U[c], OFFSET)
 
       p:Header(T["Health Text"])
+      p:Number(T["Short Name length"], f, "txthpshortnamelen", U[c])
       p:Dropdown(T["Left Text"], f, "txthpleft", D.uf_texts, U[c])
       p:Number(T["Left Text X Offset"], f, "txthpleftoffx", U[c], OFFSET)
       p:Number(T["Left Text Y Offset"], f, "txthpleftoffy", U[c], OFFSET)
+      p:Number(T["Left Text Font Size Delta"], f, "txthpleftsizedelta", U[c])
       p:Dropdown(T["Center Text"], f, "txthpcenter", D.uf_texts, U[c])
       p:Number(T["Center Text X Offset"], f, "txthpcenteroffx", U[c], OFFSET)
       p:Number(T["Center Text Y Offset"], f, "txthpcenteroffy", U[c], OFFSET)
+      p:Number(T["Center Text Font Size Delta"], f, "txthpcentersizedelta", U[c])
       p:Dropdown(T["Right Text"], f, "txthpright", D.uf_texts, U[c])
       p:Number(T["Right Text X Offset"], f, "txthprightoffx", U[c], OFFSET)
       p:Number(T["Right Text Y Offset"], f, "txthprightoffy", U[c], OFFSET)
+      p:Number(T["Right Text Font Size Delta"], f, "txthprightsizedelta", U[c])
 
       p:Header(T["Power Text"])
       p:Dropdown(T["Left Text"], f, "txtpowerleft", D.uf_texts, U[c])
@@ -1438,6 +1447,25 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
       p:Checkbox(T["Only Class Dispellable"], f, "debuff_ind_class", U[c])
       p:Dropdown(T["Indicator Position"], f, "debuff_ind_pos", D.positions, U[c])
       p:Dropdown(T["Indicator Size"], f, "debuff_ind_size", D.uf_debuff_indicator_size, U[c])
+      
+      p:Header(T["Charm/Mindcontrol Indicator"])
+      p:Checkbox(T["Show indicator"], f, "charm_ind", U[c])
+      p:Dropdown(T["Indicator Position"], f, "charm_ind_pos", D.positions, U[c])
+      p:Dropdown(T["Indicator Size"], f, "charm_ind_size", D.uf_debuff_indicator_size, U[c])
+      
+      p:Header(T["Heal Indicators (requires range fading+ClassicAPI)"])
+      p:Dropdown(T["Indicator Position"], f, "heal_ind_pos", D.positions, U[c])
+      p:Dropdown(T["Indicator Size"], f, "heal_ind_size", D.uf_debuff_indicator_size, U[c])
+      p:Number(T["Indicator Alpha"], f, "heal_ind_alpha", U[c])
+      p:Checkbox(T["Show 20yd indicator"], f, "heal_ind_20yd", U[c])
+      p:Number(T["Only for min HP lost"], f, "heal_ind_20yd_hp", U[c])
+      p:Checkbox(T["Show 10yd indicator"], f, "heal_ind_10yd", U[c])
+      p:Number(T["Only for min HP lost"], f, "heal_ind_10yd_hp", U[c])
+      
+      p:Header(T["LOS Indicators (requires range fading+ClassicAPI)"], nil, nil, "header")
+      p:Checkbox(T["Show indicator"], f, "los_ind", U[c])
+      p:Dropdown(T["Indicator Position"], f, "los_ind_pos", D.positions, U[c])
+      p:Dropdown(T["Indicator Size"], f, "los_ind_size", D.uf_debuff_indicator_size, U[c])
 
       p:Header(T["Combat/Aggro Indicators"])
       p:Checkbox(T["Display Aggro Indicator"], f, "squareaggro", U[c])
