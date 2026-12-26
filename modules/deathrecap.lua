@@ -5,8 +5,8 @@ pfUI:RegisterModule("deathrecap", function ()
   -- damage meter's Deaths mode open a recap through OpenDeathRecapUI.
   local strings = L["combatlog"]
 
-  -- C_DeathRecap keeps up to 5 hits per death
-  local ROWS = 5
+  -- C_DeathRecap keeps up to 10 hits per death
+  local ROWS = 10
   local ROW_HEIGHT = 32
   local ROW_SPACING = 2
 
@@ -23,7 +23,7 @@ pfUI:RegisterModule("deathrecap", function ()
   local DEFAULT_ENVIRONMENTAL_ICON = "Interface\\Icons\\Ability_Creature_Cursed_05"
 
   local frame = CreateFrame("Frame", "pfDeathRecap", UIParent)
-  frame:SetSize(410, 36 + ROWS * (ROW_HEIGHT + ROW_SPACING) - ROW_SPACING + 12)
+  frame:SetWidth(410)
   frame:SetPoint("CENTER", 0, 0)
   frame:SetFrameStrata("HIGH")
   frame:SetMovable(true)
@@ -265,6 +265,8 @@ pfUI:RegisterModule("deathrecap", function ()
       end
     end
 
+    -- as tall as its hits; the unavailable text takes the room of one
+    frame:SetHeight(36 + max(#hits, 1) * (ROW_HEIGHT + ROW_SPACING) - ROW_SPACING + 12)
     frame.unavailable:SetShown(#hits == 0)
   end
 
