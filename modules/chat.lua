@@ -774,7 +774,6 @@ pfUI:RegisterModule("chat", function ()
   -- FillItemIcons puts the icon in place of the question mark.
   local itemLinkStarts = {}
   local requestedItems = {}
-  local hasUnknownIcons = false
   local OnItemLoaded
   local function AddItemIcon(start, id)
     local cached = itemLinkStarts[start]
@@ -782,7 +781,6 @@ pfUI:RegisterModule("chat", function ()
     id = tonumber(id)
     local icon = C_Item.GetItemIconByID(id)
     if not icon then
-      hasUnknownIcons = true
       if not requestedItems[id] then
         requestedItems[id] = true
         ItemEventListener:AddCallback(id, OnItemLoaded)
@@ -798,32 +796,28 @@ pfUI:RegisterModule("chat", function ()
   -- Returns a chat line with the question marks of the items known by now
   -- replaced by their icons.
   local unknownItemPattern = unknownItemIcon:gsub("(%p)", "%%%1") .. "(|c%x%x%x%x%x%x%x%x|Hitem:(%d+))"
-  function pfUI.chat.FillItemIcons(text)
+  local function FillItemIcons(text)
     if not text:find(unknownItemIcon, 1, true) then return text end
     return (text:gsub(unknownItemPattern, AddItemIcon))
   end
 
-  -- A printed message can't be changed, but the lines a chat frame shows are
-  -- its font strings. The frame writes the message back into them whenever it
-  -- refreshes, so this runs after each refresh as well as on an item's load.
-  local function FillShownItemIcons(frame)
-    if not hasUnknownIcons or frame.pfCombatLog then return end
-    for i = 1, frame:GetNumRegions() do
-      local region = select(i, frame:GetRegions())
-      if region:GetObjectType() == "FontString" then
-        local text = region:GetText()
-        local filled = text and pfUI.chat.FillItemIcons(text)
-        if filled ~= text then
-          region:SetText(filled)
-        end
-      end
-    end
+  -- Once an item loads, the printed messages that link it are changed in
+  -- place, so the chat history and the copy box read the icon as well.
+  local function HasKnownIcon(text)
+    return text and FillItemIcons(text) ~= text
+  end
+
+  local function FillMessage(text, ...)
+    return FillItemIcons(text), ...
   end
 
   function OnItemLoaded(_, success)
     if not success then return end
     for i=1, NUM_CHAT_WINDOWS do
-      FillShownItemIcons(_G["ChatFrame"..i])
+      local frame = _G["ChatFrame"..i]
+      if not frame.pfCombatLog then
+        frame:TransformMessages(HasKnownIcon, FillMessage)
+      end
     end
   end
 
@@ -943,7 +937,6 @@ pfUI:RegisterModule("chat", function ()
         local num = frame:GetNumMessages()
         for index = num, math.max(1, num - HISTORY_LINES + 1), -1 do
           local text, r, g, b, _, restored = frame:GetMessageInfo(index)
-          text = pfUI.chat.FillItemIcons(text)
           -- lines written back from the history are dimmed already
           if not restored then
             -- an incoming whisper is in the whisper colour, not its own
@@ -973,14 +966,13 @@ pfUI:RegisterModule("chat", function ()
         -- write history to chat, newest first, above the lines already there;
         -- after the colour come the id slot and the mark SaveChatHistory reads
         for _, msg in ipairs(GetChatHistory()[i] or {}) do
-          _G["ChatFrame"..i]:BackFillMessage(pfUI.chat.FillItemIcons(msg), .7,.7,.7, nil, true)
+          _G["ChatFrame"..i]:BackFillMessage(FillItemIcons(msg), .7,.7,.7, nil, true)
         end
       end
 
       -- add chat parse hooks
       _G["ChatFrame"..i].HookAddMessage = _G["ChatFrame"..i].AddMessage
       _G["ChatFrame"..i].AddMessage = AddMessage
-      _G["ChatFrame"..i]:AddOnDisplayRefreshedCallback(FillShownItemIcons)
     end
   end
 
