@@ -91,6 +91,8 @@ pfUI:RegisterModule("actionbar", function ()
     -- fires on every ammo shot / consumable use, but only counts, equipped
     -- state, cooldowns and usability can change from it
     ["UNIT_INVENTORY_CHANGED"] = "inventory",
+    -- the reagents and items in the bags
+    ["BAG_UPDATE_DELAYED"] = "inventory",
     -- the keybind text of every button, shown or not
     ["UPDATE_BINDINGS"] = "bindings",
   }
@@ -370,14 +372,11 @@ pfUI:RegisterModule("actionbar", function ()
     if self.bar == 11 or self.bar == 12 then return end
     local sid = self.id
 
-    -- update consumables
-    if IsConsumableAction(sid) then
-      self.count:SetText(GetActionCount(sid))
-    elseif IsReagentAction and IsReagentAction(sid) then
-      self.count:SetText(GetReagentCount(sid))
-    else
-      self.count:SetText(nil)
-    end
+    -- the items left, or the casts a spell's reagents allow. The global
+    -- IsConsumableAction knows items only, so they keep their count without
+    -- the reagent option.
+    local showcount = C.bars.reagents == "1" or IsConsumableAction(sid)
+    self.count:SetText(showcount and C_ActionBar.GetActionDisplayCount(sid) or "")
 
     -- equipped item
     self.equipped:SetShown(IsEquippedAction(sid) and C.bars.showequipped == "1")
@@ -1547,75 +1546,4 @@ pfUI:RegisterModule("actionbar", function ()
   pfUI.events:RegisterFrameEventAndCallback("ACTIONBAR_HIDEGRID", function() pfUI.bars:UpdateGrid(0) end)
   pfUI.events:RegisterFrameEventAndCallback("PET_BAR_SHOWGRID", function() pfUI.bars:UpdateGrid(1, "PET") end)
   pfUI.events:RegisterFrameEventAndCallback("PET_BAR_HIDEGRID", function() pfUI.bars:UpdateGrid(0, "PET") end)
-
-  -- reagent counter
-  if C.bars.reagents == "1" then
-    local reagent_slots = { }   -- action slot -> first reagent itemID
-    local reagent_counts = { }  -- itemID -> count in player's inventory
-
-    -- For a given action slot, resolve the spell's first reagent itemID
-    -- via GetActionInfo + C_Spell.GetSpellReagents. Macro actions and
-    -- bag-item actions are skipped (their reagent resolution would need a
-    -- macro-body parse / item-effect lookup that we don't bother with).
-    local function UpdateSlot(slot)
-      local newID = nil
-      if HasAction(slot) then
-        local kind, spellID = GetActionInfo(slot)
-        if kind == "spell" and spellID then
-          local reagents = C_Spell.GetSpellReagents(spellID)
-          if reagents and reagents[1] then
-            newID = reagents[1].itemID
-          end
-        end
-      end
-
-      if reagent_slots[slot] ~= newID then
-        reagent_slots[slot] = newID
-        if newID then
-          reagent_counts[newID] = reagent_counts[newID] or C_Item.GetItemCount(newID)
-        end
-        QueueSlot(slot)
-      end
-    end
-
-    -- Recount every tracked reagent and flag its buttons for a refresh.
-    local RecountReagents = function()
-      for itemID in pairs(reagent_counts) do
-        reagent_counts[itemID] = C_Item.GetItemCount(itemID)
-      end
-      for slot in pairs(reagent_slots) do
-        QueueSlot(slot)
-      end
-    end
-
-    local reagentcounter = CreateFrame("Frame", "pfReagentCounter", UIParent)
-    reagentcounter:RegisterEvent("PLAYER_ENTERING_WORLD")
-    reagentcounter:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-    reagentcounter:RegisterEvent("BAG_UPDATE_DELAYED")
-    reagentcounter:SetScript("OnEvent", function()
-      if event == "ACTIONBAR_SLOT_CHANGED" then
-        -- arg1 is the changed slot; 0 (or nil) means "all slots"
-        if arg1 and arg1 > 0 then
-          UpdateSlot(arg1)
-        else
-          for slot = 1, 120 do UpdateSlot(slot) end
-        end
-      elseif event == "BAG_UPDATE_DELAYED" then
-        -- inventory changed: refresh the counts we already track
-        RecountReagents()
-      else
-        -- PLAYER_ENTERING_WORLD: seed the full reagent map (UpdateSlot seeds
-        -- each new reagent's count; a BAG_UPDATE_DELAYED follows during login)
-        for slot = 1, 120 do UpdateSlot(slot) end
-      end
-    end)
-
-    function IsReagentAction(slot)
-      return reagent_slots[slot] and true or nil
-    end
-
-    function GetReagentCount(slot)
-      return reagent_counts[reagent_slots[slot]]
-    end
-  end
 end)
