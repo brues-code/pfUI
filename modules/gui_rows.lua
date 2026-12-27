@@ -35,9 +35,12 @@ local function Write(setting, value)
   pfUI.events:TriggerEvent("config:changed", setting.table, setting.key)
 end
 
--- Whether two values are the same setting: a cvar can read "1.000" for "1".
+-- Whether two values are the same setting: a cvar can read "1.000" for "1",
+-- or "0.20000000298023" for "0.2" when a slider set it.
 local function Same(a, b)
-  return a == b or (tonumber(a) ~= nil and tonumber(a) == tonumber(b))
+  if a == b then return true end
+  a, b = tonumber(a), tonumber(b)
+  return a and b and math.abs(a - b) < .001
 end
 
 -- the value of a setting in words, for the reset menu
@@ -52,7 +55,7 @@ local function Describe(setting, value)
     if type(values) == "function" then values = values() end
     for _, entry in pairs(values or {}) do
       local entryValue, text = strsplit(":", entry)
-      if entryValue == value then return text or entryValue end
+      if Same(entryValue, value) then return text or entryValue end
     end
   elseif setting.type == "list" then
     return (value:gsub("^#", ""):gsub("#", ", "))
@@ -294,7 +297,7 @@ function DropdownRowMixin:OnLoad()
 
   local row = self
   local function IsSelected(value)
-    return row:GetValue() == value
+    return Same(value, row:GetValue())
   end
 
   local function SetSelected(value)

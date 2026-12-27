@@ -115,9 +115,6 @@ pfUI:RegisterModule("nameplates", function ()
     local N = C.nameplates
     cfg.showcastbar = N.showcastbar == "1"
     cfg.targetcastbar = N.targetcastbar == "1"
-    cfg.notargalpha = tonumber(N.notargalpha) or 0.5
-    if cfg.notargalpha > 1 then cfg.notargalpha = cfg.notargalpha / 100 end
-    if cfg.notargalpha > 1 then cfg.notargalpha = 1 end
     cfg.namefightcolor = N.namefightcolor == "1"
     cfg.spellname = N.spellname == "1"
     cfg.showhp = N.showhp == "1"
@@ -921,29 +918,19 @@ pfUI:RegisterModule("nameplates", function ()
     SetCombo(plate, plate.istarget and cfg.cpdisplay and GetComboPoints("target") or 0)
   end
 
-  local function UpdateAlpha(plate)
-    local alpha = (plate.istarget or not targetGuid) and 1 or cfg.notargalpha
-    if plate.alpha == alpha then return end
-    plate.alpha = alpha
-    plate:SetAlpha(alpha)
-  end
-
   -- The engine's plates draw in the world frame's stratum, under every UI
   -- stratum, and the overlay inherits it; a SetFrameStrata would lift it into
   -- the UI's and over the chat. The target rises above the other plates by
-  -- level instead: raise the engine frame, then re-parent the overlay, which
-  -- moves its whole subtree to the new parent level.
+  -- level instead: raise the engine frame, then have the overlay take its
+  -- parent's level again, which moves its whole subtree along.
   local TARGET_RAISE = 20
 
   local function UpdateStacking(plate)
     local raised = plate.istarget and true or nil
     if plate.raised == raised then return end
     plate.raised = raised
-    local parent = plate.parent
-    parent:SetFrameLevel(plate.baselevel + (raised and TARGET_RAISE or 0))
-    -- SetParent does nothing for the same parent, so it goes through nil
-    plate:SetParent(nil)
-    plate:SetParent(parent)
+    plate.parent:SetFrameLevel(plate.baselevel + (raised and TARGET_RAISE or 0))
+    plate:SetUsingParentLevel(true)
   end
 
   -- ============================================================================
@@ -1152,7 +1139,6 @@ pfUI:RegisterModule("nameplates", function ()
     UpdateDebuffs(plate)
     UpdateCombo(plate)
     UpdateStacking(plate)
-    UpdateAlpha(plate)
     UpdateCast(plate)
     if cfg.targetzoom and plate.istarget then StartZoom(plate, true) end
   end
@@ -1488,6 +1474,9 @@ pfUI:RegisterModule("nameplates", function ()
 
     platecount = platecount + 1
     local nameplate = BuildPlate(parent, "pfNamePlate" .. platecount, raidicon)
+    -- The overlay sets no alpha: it fades with the engine's plate, by the
+    -- game's nameplate alpha cvars, until its first SetAlpha.
+    nameplate:SetUsingParentLevel(true) -- see UpdateStacking
     nameplate.parent = parent
     nameplate.baselevel = parent:GetFrameLevel()
     nameplate.castbar.onExpire = function() ExpireCast(nameplate) end
@@ -1589,7 +1578,9 @@ pfUI:RegisterModule("nameplates", function ()
     HideDebuffs(plate, index)
 
     SetCombo(plate, s.target and cfg.cpdisplay and 3 or 0)
-    plate:SetAlpha(s.target and 1 or cfg.notargalpha)
+    -- as the game fades the real plates; below 0, a target dims none
+    local inactive = tonumber(GetCVar("nameplateNotSelectedAlpha"))
+    plate:SetAlpha((s.target or inactive < 0) and 1 or inactive)
     SetZoom(plate, s.target and cfg.targetzoom and 1 or 0)
 
     if s.raidicon then
@@ -1875,14 +1866,6 @@ pfUI:RegisterModule("nameplates", function ()
     local newplate = targetGuid and plateByGuid[targetGuid]
     if oldplate then SetTarget(oldplate, nil) end
     if newplate then SetTarget(newplate, true) end
-
-    -- having a target at all dims every other plate
-    if (old == nil) ~= (targetGuid == nil) then
-      for _, plate in pairs(plateByGuid) do UpdateAlpha(plate) end
-    else
-      if oldplate then UpdateAlpha(oldplate) end
-      if newplate then UpdateAlpha(newplate) end
-    end
   end
 
   events.PLAYER_COMBO_POINTS = function()

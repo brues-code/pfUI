@@ -1617,7 +1617,8 @@ function pfUI.AddConfigPages(gui, U, CVars, UVars)
     p:Checkbox(T["Border On Enemy Units"], C.nameplates, "outenemy", U["nameplates"])
 
     p:Header(TARGET)
-    p:Dropdown(T["Inactive Nameplate Alpha"], C.nameplates, "notargalpha", D.percent_small, U["nameplates"])
+    -- the game's own setting; at -1 a target does not dim the other plates
+    p:Dropdown(T["Inactive Nameplate Alpha"], CVars, "nameplateNotSelectedAlpha", { "-1:" .. ADDON_DISABLED, unpack(D.percent_small) }, nop)
     p:Checkbox(T["Border Around Target Unit"], C.nameplates, "targethighlight", U["nameplates"])
     p:Color(T["Border Color Around Target Unit"], C.nameplates, "highlightcolor", U["nameplates"])
     p:Checkbox(T["Draw Glow Around Target Nameplate"], C.nameplates, "targetglow", U["nameplates"])
