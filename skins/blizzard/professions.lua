@@ -48,10 +48,19 @@ pfUI:RegisterSkin("Profession", function ()
 
       StripTextures(frame)
       CreateBackdrop(frame, nil, nil, .75)
+      frame.backdrop:SetAllPoints(frame)
       CreateBackdropShadow(frame)
 
+      -- match the 430px height and top edge of the other skinned panels: the
+      -- panel manager anchors this doublewide panel at 10, -114
+      local panel = UIPanelWindows[frame:GetName()]
+      if panel then
+        panel.xoffset = 10
+        panel.yoffset = -10
+      end
+
       frame:SetWidth(676)
-      frame:SetHeight(440)
+      frame:SetHeight(430)
       frame:DisableDrawLayer("BACKGROUND")
       EnableMovable(frame)
 
@@ -67,7 +76,7 @@ pfUI:RegisterSkin("Profession", function ()
         scrollframe:ClearAllPoints()
         scrollframe:SetPoint("TOPLEFT", 10, -65)
         scrollframe:SetWidth(300)
-        scrollframe:SetHeight(365)
+        scrollframe:SetHeight(355)
 
         local backdrop = CreateFrame("Frame", scrollframe:GetName().."Backdrop", frame)
         CreateBackdrop(backdrop, nil, nil, .75)
@@ -140,7 +149,7 @@ pfUI:RegisterSkin("Profession", function ()
         detailscroll:ClearAllPoints()
         detailscroll:SetPoint("TOPLEFT", 346, -65)
         detailscroll:SetWidth(299)
-        detailscroll:SetHeight(338)
+        detailscroll:SetHeight(328)
 
         -- skin buttons
         for i = 1, _G[maxreagents] do
@@ -231,8 +240,8 @@ pfUI:RegisterSkin("Profession", function ()
 
       -- Compatibility
       if search then -- tbc / turtle wow
-        _G[displayed] = 21
-        scrollframe:SetHeight(338)
+        _G[displayed] = 20
+        scrollframe:SetHeight(328)
 
         local rank = _G[name.."RankFrameSkillRank"]
         if rank then
@@ -274,7 +283,7 @@ pfUI:RegisterSkin("Profession", function ()
           craft_filter:SetPoint("BOTTOMRIGHT", scrollframe.backdrop, "TOPRIGHT", 15, 0)
         end
       else -- vanilla (no search)
-        _G[displayed] = 23
+        _G[displayed] = 22
       end
 
       -- build remaining tradeskills
