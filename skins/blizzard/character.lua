@@ -53,7 +53,8 @@ pfUI:RegisterSkin("Character", function ()
 
   CharacterFrameTab1:ClearAllPoints()
   CharacterFrameTab1:SetPoint("TOPLEFT", CharacterFrame.backdrop, "BOTTOMLEFT", bpad, -(border + (border == 1 and 1 or 2)))
-  for i = 1, 5 do
+  -- five tabs, and OctoWoW's Stats tab as the sixth
+  for i = 1, CharacterFrame.numTabs do
     local tab = _G["CharacterFrameTab"..i]
     local lastTab = _G["CharacterFrameTab"..(i-1)]
     if lastTab and lastTab:IsShown() then
@@ -440,5 +441,37 @@ pfUI:RegisterSkin("Character", function ()
     SkillDetailStatusBarUnlearnButton:SetPoint("LEFT", SkillDetailStatusBar, "RIGHT", 6, 0)
     SkillDetailStatusBarUnlearnButton:SetPushedTexture(nil)
     SkillDetailStatusBarUnlearnButton:SetNormalTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+  end
+
+  if OctoStatistics then -- Stats Tab (OctoWoW)
+    -- it checks the tab row every frame and resizes it for the stock tabs'
+    -- art and overlap, which would undo the widths SkinTab sets
+    OctoStatistics.fitter:Hide()
+
+    -- the window art only: the divider between the two lists is in ARTWORK
+    StripTextures(OctoStatisticsFrame, nil, "BACKGROUND")
+
+    StripTextures(OctoStatisticsRowScroll)
+    SkinScrollbar(OctoStatisticsRowScrollScrollBar)
+    SkinScrollbar(OctoStatisticsCategoryScrollScrollBar)
+
+    local categories = {}
+    local category = OctoStatisticsCategory1
+    while category do
+      SkinCollapseButton(category)
+      category.icon:SetPoint("LEFT", 2, 0)
+      _G[category:GetName().."Icon"]:SetAlpha(0)
+      table.insert(categories, category)
+      category = _G["OctoStatisticsCategory"..(#categories + 1)]
+    end
+
+    -- the "+" and "-" are a texture of their own here, not the button's
+    -- normal texture that SkinCollapseButton follows
+    hooksecurefunc(OctoStatistics, "UpdateCategories", function()
+      for _, category in ipairs(categories) do
+        local icon = _G[category:GetName().."Icon"]
+        category:SetNormalTexture(icon:IsShown() and icon:GetTexture())
+      end
+    end)
   end
 end)
