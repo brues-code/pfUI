@@ -455,6 +455,12 @@ pfUI:RegisterSkin("Character", function ()
     SkinScrollbar(OctoStatisticsRowScrollScrollBar)
     SkinScrollbar(OctoStatisticsCategoryScrollScrollBar)
 
+    -- coin icons in place of the letters it writes after the numbers of an
+    -- amount of money
+    _G.OCTOSTATISTICS_GOLD = GetCoinTextureString(10000):gsub("^%d+", "")
+    _G.OCTOSTATISTICS_SILVER = GetCoinTextureString(100):gsub("^%d+", "")
+    _G.OCTOSTATISTICS_COPPER = GetCoinTextureString(1):gsub("^%d+", "")
+
     local categories = {}
     local category = OctoStatisticsCategory1
     while category do
