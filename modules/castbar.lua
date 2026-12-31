@@ -7,21 +7,27 @@ pfUI:RegisterModule("castbar", function ()
 
   -- Castbar timer text: 1 decimal rounded half up (matches Blizzard spellbook
   -- display), or 2 decimals (default)
-  local formatter = C_StringUtil.CreateNumericRuleFormatter()
+  local totalFormatter = C_StringUtil.CreateNumericRuleFormatter()
   if C.unitframes.castbardecimals == "1" then
-    formatter:AddBreakpoint({ threshold = 0, step = .1, format = "%.1f" })
+    totalFormatter:AddBreakpoint({ threshold = 0, step = .1, format = "%.1f" })
   else
-    formatter:AddBreakpoint({ threshold = 0, format = "%.2f" })
+    totalFormatter:AddBreakpoint({ threshold = 0, format = "%.2f" })
+  end
+  local elapsedFormatter = C_StringUtil.CreateNumericRuleFormatter()
+  if C.unitframes.castbardecimalscur == "1" then
+    elapsedFormatter:AddBreakpoint({ threshold = 0, step = .1, format = "%.1f" })
+  else
+    elapsedFormatter:AddBreakpoint({ threshold = 0, format = "%.2f" })
   end
 
   -- "cur / max": a cast counts up, a channel counts down
   local castText = {
-    { property = Enum.DurationTextBindingProperty.ElapsedDuration, formatter = formatter },
-    { property = Enum.DurationTextBindingProperty.TotalDuration, formatter = formatter },
+    { property = Enum.DurationTextBindingProperty.ElapsedDuration, formatter = elapsedFormatter },
+    { property = Enum.DurationTextBindingProperty.TotalDuration, formatter = totalFormatter },
   }
   local channelText = {
-    { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = formatter },
-    { property = Enum.DurationTextBindingProperty.TotalDuration, formatter = formatter },
+    { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = elapsedFormatter },
+    { property = Enum.DurationTextBindingProperty.TotalDuration, formatter = totalFormatter },
   }
 
   -- The bar's fill and timer text both follow cb.duration on their own; only
@@ -30,7 +36,7 @@ pfUI:RegisterModule("castbar", function ()
     if not cb.showtimer then return end
     local prefix = ""
     if cb.delay > 0 then
-      prefix = "|cffffaaaa" .. (cb.isChannel and "-" or "+") .. formatter:FormatNumber(cb.delay) .. " |r "
+      prefix = "|cffffaaaa" .. (cb.isChannel and "-" or "+") .. elapsedFormatter:FormatNumber(cb.delay) .. " |r "
     end
     cb.timer:SetTextFormat(prefix .. "{} / {}", cb.isChannel and channelText or castText)
     cb.timer:Enable()

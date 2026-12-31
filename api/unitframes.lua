@@ -454,6 +454,12 @@ local VISIBILITY_EVENTS = {
   UNIT_VISIBILITY_CHANGED = true, -- the unit or a link came into sight or left
 }
 
+
+function pfUI.api.IsUnitCharmed(unitstr)
+    return UnitIsCharmed(unitstr)
+end
+    
+
 -- The units of a chain that unit events name by token: the focus, and the
 -- targets of your target, your focus and your pet, whose unit events
 -- ClassicAPI fires as "targettarget", "focustarget" and "pettarget" from the
@@ -614,6 +620,29 @@ pfUI.events:RegisterCallback("aggro:changed", function(_, old, new)
   end
 end, "unitframes")
 
+function pfUI.uf:GetRaidFrameId()
+    local self = self or this
+    -- cache result of strsub to avoid repeating calls
+    if not self.cache_raid then
+        if strsub(self:GetName(),0,6) == "pfRaid" then
+            self.cache_raid = tonumber(strsub(self:GetName(),7,8))
+        else
+            self.cache_raid = 0
+        end
+    end
+    
+    return self.cache_raid
+end
+
+function pfUI.uf:CanAssist(unit, unitstr)
+    -- Raid frame can always assist raid frames
+    if unit:GetRaidFrameId() > 0 then
+        return true
+    end
+
+    return UnitCanAssist("player", unitstr)
+end
+    
 -- An aura icon takes a click only for the right-click that cancels one of the
 -- player's own auras. Every other click goes through to what is under it: the
 -- unit frame (target, menu, click-casting) or the world (camera drag). The
@@ -988,6 +1017,7 @@ function pfUI.uf:UpdateConfig()
   f.dispellable = nil
   f.indicators = nil
   f.indicator_custom = nil
+  f.isInRange = nil
 
   f.alpha_visible = tonumber(f.config.alpha_visible)
   f.alpha_outrange = tonumber(f.config.alpha_outrange)
@@ -1222,6 +1252,8 @@ function pfUI.uf:UpdateConfig()
   local unitxp = C.unitframes.rangecheck_mode == "unitxp" and _G.UnitXP
   f.rangeevent = fade and not unitxp or nil
   f.rangepoll = fade and unitxp and true or nil
+  -- For LOS and heal indicator polling is needed for frames that are in range
+  f.inragepoll = not f.rangepoll and (f.config.los_ind or f.config.heal_ind_20yd or f.config.heal_ind_10yd)
 
   -- aggro:changed reaches only the frames that show aggro
   f.aggro = (f.config.squareaggro == "1" or f.config.glowaggro == "1") or nil
@@ -1231,21 +1263,21 @@ function pfUI.uf:UpdateConfig()
   f.eventunit = nil
 
   f.hpLeftText:SetFontObject(GameFontWhite)
-  f.hpLeftText:SetFont(fontname, fontsize, fontstyle)
+  f.hpLeftText:SetFont(fontname, fontsize + tonumber(f.config.txthpleftsizedelta), fontstyle)
   f.hpLeftText:SetJustifyH("LEFT")
   f.hpLeftText:ClearAllPoints()
   f.hpLeftText:SetPoint("TOPLEFT",f.hp.bar, "TOPLEFT", 2*(default_border + f.config.txthpleftoffx), 1 + tonumber(f.config.txthpleftoffy))
   f.hpLeftText:SetPoint("BOTTOMRIGHT",f.hp.bar, "BOTTOMRIGHT", -2*(default_border + f.config.txthpleftoffx), f.config.txthpleftoffy)
 
   f.hpRightText:SetFontObject(GameFontWhite)
-  f.hpRightText:SetFont(fontname, fontsize, fontstyle)
+  f.hpRightText:SetFont(fontname, fontsize + tonumber(f.config.txthprightsizedelta), fontstyle)
   f.hpRightText:SetJustifyH("RIGHT")
   f.hpRightText:ClearAllPoints()
   f.hpRightText:SetPoint("TOPLEFT",f.hp.bar, "TOPLEFT", 2*(default_border + f.config.txthprightoffx), 1 + tonumber(f.config.txthprightoffy))
   f.hpRightText:SetPoint("BOTTOMRIGHT",f.hp.bar, "BOTTOMRIGHT", -2*(default_border + f.config.txthprightoffx), f.config.txthprightoffy)
 
   f.hpCenterText:SetFontObject(GameFontWhite)
-  f.hpCenterText:SetFont(fontname, fontsize, fontstyle)
+  f.hpCenterText:SetFont(fontname, fontsize + tonumber(f.config.txthpcentersizedelta), fontstyle)
   f.hpCenterText:SetJustifyH("CENTER")
   f.hpCenterText:ClearAllPoints()
   f.hpCenterText:SetPoint("TOPLEFT",f.hp.bar, "TOPLEFT", f.config.txthpcenteroffx, 1 + tonumber(f.config.txthpcenteroffy))
@@ -1845,7 +1877,8 @@ end, "unitframes")
 -- A UnitXP range threshold has no event, so the frames fading by it poll.
 C_Timer.NewTicker(.5, function()
   for frame in pairs(visibilityframes) do
-    if frame.rangepoll and frame:IsVisible() then pfUI.uf:RefreshUnitState(frame) end
+    local doRangePoll = frame.rangepoll or frame.inragepoll and (frame.isInRange and true or nil) 
+    if doRangePoll and frame:IsVisible() then pfUI.uf:RefreshUnitState(frame) end
   end
 end)
 
@@ -2147,6 +2180,7 @@ function pfUI.uf:CreateUnitFrame(unit, id, config, tick, preview)
   f.RegisterSightEvents = pfUI.uf.RegisterSightEvents
   f.EnableClickCast  = pfUI.uf.EnableClickCast
   f.GetColor         = pfUI.uf.GetColor
+  f.GetRaidFrameId   = pfUI.uf.GetRaidFrameId
 
   -- cache values to the frame
   f.label = strlower(unit)
@@ -2321,19 +2355,219 @@ local function SetBarValue(bar, value)
   end
 end
 
+function pfUI.uf:RefreshNoLosIndicator(unit, unitstr)
+    if not unit.config.los_ind then
+        if unit.hp.bar.noLosIndicator then
+            unit.hp.bar.noLosIndicator:Hide()
+        end
+        return true -- not checking, assume LOS
+    end
+    
+    -- No LOS indicator
+    unit.hp.bar.noLosIndicator = unit.hp.bar.noLosIndicator or CreateFrame("Frame", nil, unit.hp.bar)
+    local indicator = unit.hp.bar.noLosIndicator
+        
+    local size = unit.hp.bar:GetHeight() * tonumber(unit.config.los_ind_size)
+    indicator.tex = indicator.tex or indicator:CreateTexture(nil)
+    indicator.tex:SetAllPoints(indicator)
+    
+    local pos = unit.config.los_ind_pos
+    
+    if pos ~= indicator.pos then
+        indicator:ClearAllPoints()
+        indicator:SetPoint(pos, 0, 0)
+        indicator:SetBackdrop(nil)
+        indicator.pos = pos
+    end
+    
+    if size ~= indicator.size then
+        indicator:SetHeight(size)
+        indicator:SetWidth(size)
+        indicator.size = size
+    end
+    
+    local hasLos = UnitInLineOfSight(unitstr)
+    if not hasLos then
+        indicator.tex:SetTexture(pfUI.media["img:NoLos"])
+        indicator.tex:SetVertexColor(0.85, 0.0, 0.0, 1.0)
+        indicator.tex:Show()
+          
+        indicator:Show()
+        indicator:SetAlpha(1)
+        return false -- No LOS
+    end
+    
+    indicator:Hide()
+    return true -- has LOS
+end
+
+function pfUI.uf:RefreshHealIndicator(unit, unitstr)
+    -- Are they even enabled?
+    if not unit.config.heal_ind_20yd and not unit.config.heal_ind_10yd then
+        if unit.hp.bar.healIndicator then
+            unit.hp.bar.healIndicator:Hide()
+        end
+        return
+    end
+    
+    
+    if not pfUI.uf:CanAssist(unit, unitstr) or UnitIsDeadOrGhost(unitstr) then
+        if unit.hp.bar.healIndicator then
+            unit.hp.bar.healIndicator:Hide()
+        end
+        return
+    end
+    -- Heal indicator LOS
+    unit.hp.bar.healIndicator = unit.hp.bar.healIndicator or CreateFrame("Frame", nil, unit.hp.bar)
+    local indicator = unit.hp.bar.healIndicator
+    
+    local size = unit.hp.bar:GetHeight() * tonumber(unit.config.heal_ind_size)
+    local healPos = unit.config.heal_ind_pos
+    
+    if healPos ~= indicator.pos then
+        indicator:ClearAllPoints()
+        indicator:SetPoint(healPos, 0, 0)
+        indicator.pos = healPos
+    end
+    
+    if size ~= indicator.size then
+        indicator:SetHeight(size)
+        indicator:SetWidth(size)
+        indicator.size = size
+    end
+    
+    local healthMissing = UnitHealthMissing(unitstr)
+            
+    -- 1: 20yd, 2: 10yd AOE
+    indicator.type = nil
+    local type20yd = 1
+    local type10yd = 2
+    local show10yd = unit.config.heal_ind_10yd
+    local show20yd = unit.config.heal_ind_20yd
+    local minHealthMissing10yd = tonumber(unit.config.heal_ind_10yd_hp)
+    local minHealthMissing20yd = tonumber(unit.config.heal_ind_20yd_hp)
+    local alpha = tonumber(unit.config.heal_ind_alpha)
+    
+    if show10yd and healthMissing >= minHealthMissing10yd and pfUI.api.UnitIn10ydRange(unitstr) then 
+        indicator[type10yd] = indicator[type10yd] or CreateFrame("Frame", nil, indicator)
+        subIndicator = indicator[type10yd]
+        subIndicator:SetParent(indicator)
+        subIndicator.tex = subIndicator.tex or subIndicator:CreateTexture(nil)
+        subIndicator.tex:SetAllPoints(subIndicator)
+        if size ~= subIndicator.size then
+            subIndicator.tex:SetTexture(pfUI.media["img:Heal10"])
+            subIndicator.tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
+            subIndicator.tex:Show()
+            subIndicator:ClearAllPoints()
+            subIndicator:SetHeight(size)
+            subIndicator:SetWidth(size)
+            subIndicator:SetBackdrop(nil)
+            subIndicator:SetPoint("LEFT", indicator, "LEFT", 0, 0)
+            subIndicator.size = size
+        end
+        subIndicator:Show()
+        subIndicator:SetAlpha(alpha)
+        indicator:Show()
+        indicator:SetAlpha(1)
+    elseif indicator[type10yd] then
+        indicator[type10yd]:Hide()
+    end
+    if show20yd and healthMissing >= minHealthMissing20yd and pfUI.api.UnitIn20ydRange(unitstr) then 
+        indicator[type20yd] = indicator[type20yd] or CreateFrame("Frame", nil, indicator)
+        subIndicator = indicator[type20yd]
+        subIndicator:SetParent(indicator)
+        subIndicator.tex = subIndicator.tex or subIndicator:CreateTexture(nil)
+        subIndicator.tex:SetAllPoints(subIndicator)
+        if size ~= subIndicator.size then
+            subIndicator.tex:SetTexture(pfUI.media["img:Heal20"])
+            subIndicator.tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
+            subIndicator.tex:Show()
+            subIndicator:ClearAllPoints()
+            subIndicator:SetHeight(size)
+            subIndicator:SetWidth(size)
+            subIndicator:SetBackdrop(nil)
+            subIndicator:SetPoint("LEFT", indicator, "LEFT", 0, 0)
+            subIndicator.size = size
+        end
+        subIndicator:Show()
+        subIndicator:SetAlpha(alpha)
+        indicator:Show()
+        indicator:SetAlpha(1)
+    elseif indicator[type20yd] then
+        indicator[type20yd]:Hide()
+    end
+end
+
+function pfUI.uf:RefreshCharmIndicator(unit, unitstr, canAssist)
+    local isRaidFrame = unit:GetRaidFrameId() > 0
+    local isCharmedFriend = (isRaidFrame or not canAssist) and pfUI.api.IsUnitCharmed(unitstr)
+    
+    if not isCharmedFriend then
+        if unit.hp.bar.mcIndicator then
+            unit.hp.bar.mcIndicator:Hide()
+        end
+        return
+    end
+
+    unit.hp.bar.mcIndicator = unit.hp.bar.mcIndicator or CreateFrame("Frame", nil, unit.hp.bar)
+    local indicator = unit.hp.bar.mcIndicator
+    local indipos = unit.config.charm_ind_pos
+    local size = unit.hp.bar:GetHeight() * tonumber(unit.config.charm_ind_size)
+    
+    indicator.tex = indicator.tex or indicator:CreateTexture(nil)
+    indicator.tex:SetAllPoints(indicator)
+    
+    if size ~= indicator.size or indipos ~= indicator.ipos then
+        indicator.tex:SetTexture(pfUI.media["img:Mindcontrol"])
+        indicator.tex:SetVertexColor(0.5, 0.0, 0.0, 1)
+        indicator.tex:Show()
+        indicator:ClearAllPoints()
+        indicator:SetHeight(size)
+        indicator:SetWidth(size)
+        indicator:SetPoint(indipos, 0, 0)
+        indicator:SetBackdrop(nil)
+        
+        indicator.size = size
+        indicator.ipos = indipos
+    end
+    
+    indicator:Show()
+    indicator:SetAlpha(1)
+end
+
 function pfUI.uf:RefreshUnitState(unit)
   local alpha = unit.alpha_visible
   local unlock = pfUI.unlock and pfUI.unlock:IsShown() or nil
-
-  if not FrameIsConnected(unit) and not unlock then
-    -- offline
-    alpha = unit.alpha_offline
-    unit.hp.bar:SetMinMaxValues(0, 100)
-    unit.power.bar:SetMinMaxValues(0, 100)
-    SetBarValue(unit.hp.bar, 0)
-    SetBarValue(unit.power.bar, 0)
-  elseif unit.config.faderange == "1" and not pfUI.api.UnitInRange(unit.label .. unit.id) and not unlock then
-    alpha = unit.alpha_outrange
+  
+  
+  if not unlock then
+      local unitstr = unit.label .. unit.id
+      if not FrameIsConnected(unit) then
+        -- offline
+        alpha = unit.alpha_offline
+        unit.hp.bar:SetMinMaxValues(0, 100)
+        unit.power.bar:SetMinMaxValues(0, 100)
+        SetBarValue(unit.hp.bar, 0)
+        SetBarValue(unit.power.bar, 0)
+      elseif unit.config.faderange == "1" then
+        unit.isInRange = pfUI.api.UnitInRange(unitstr)
+        if not unit.isInRange then
+            alpha = unit.alpha_outrange
+            if unit.hp.bar.healIndicator then
+                unit.hp.bar.healIndicator:Hide()
+            end
+            if unit.hp.bar.noLosIndicator then
+                unit.hp.bar.noLosIndicator:Hide()
+            end
+        else
+            local hasLos = pfUI.uf:RefreshNoLosIndicator(unit, unitstr)
+            if hasLos then
+                pfUI.uf:RefreshHealIndicator(unit, unitstr)
+            elseif unit.hp.bar.healIndicator then
+                unit.hp.bar.healIndicator:Hide()
+            end
+        end
+      end
   end
 
   -- skip if alpha is already correct
@@ -2757,8 +2991,10 @@ function pfUI.uf:RefreshUnit(unit, component)
     elseif not unit.dispellable then
       unit.dispellable = {}
     end
-
-    if table.getn(unit.dispellable) > 0 then
+    
+    local canAssist = pfUI.uf:CanAssist(unit, unitstr)
+    if canAssist and table.getn(unit.dispellable) > 0 then
+        
       unit.hp.bar.debuffindicators = unit.hp.bar.debuffindicators or CreateFrame("Frame", nil, unit.hp.bar)
 
       -- 0 = OFF, 1 = Legacy, 2 = Glow, 3 = Square, 4 = Icons
@@ -2839,7 +3075,6 @@ function pfUI.uf:RefreshUnit(unit, component)
           indicator[debuff].size = indicator.size
           indicator[debuff].disp = indicator.disp
         end
-
         indicator[debuff].visible = present[debuff]
 
         if indicator[debuff].visible then
@@ -2868,6 +3103,12 @@ function pfUI.uf:RefreshUnit(unit, component)
       end
     elseif unit.hp.bar.debuffindicators then
       unit.hp.bar.debuffindicators:Hide()
+    end
+    
+    if unit.config.charm_ind then
+      pfUI.uf:RefreshCharmIndicator(unit, unitstr, canAssist)
+    elseif unit.hp.bar.mcIndicator then
+      unit.hp.bar.mcIndicator:Hide()
     end
   end
 
@@ -3482,7 +3723,8 @@ function pfUI.uf:GetStatusValue(unit, pos)
   elseif config == "name" then
     return unit:GetColor("unit") .. pfUI.uf:GetNameString(unitstr)
   elseif config == "nameshort" then
-    return unit:GetColor("unit") .. strsub(UnitName(unitstr), 0, 3)
+    local length = tonumber(unit.config.txthpshortnamelen)
+    return unit:GetColor("unit") .. strsub(UnitName(unitstr), 0, length)
   elseif config == "level" then
     return unit:GetColor("level") .. pfUI.uf:GetLevelString(unitstr)
   elseif config == "class" then
@@ -3602,7 +3844,8 @@ function pfUI.uf:GetRaidGrid(config, frame, count)
     h = frame:GetHeight() + 2*default_border,
   }
   if config.raidgrowleft == "1" then
-    grid.mirror = min(grid.x, grid.fill == "VERTICAL" and ceil(count / grid.y) or count)
+    local isVertical = grid.fill == "VERTICAL" or grid.fill == "VERTICALR"
+    grid.mirror = min(grid.x, isVertical and ceil(count / grid.y) or count)
   end
   return grid
 end
@@ -3613,6 +3856,8 @@ function pfUI.uf:GetRaidGridCell(grid, slot)
   local col, row
   if grid.fill == "VERTICAL" then
     col, row = floor(slot / grid.y) + 1, mod(slot, grid.y) + 1
+  elseif grid.fill == "VERTICALR" then
+    col, row = floor(slot / grid.y) + 1,  grid.y - mod(slot, grid.y)
   else
     col, row = mod(slot, grid.x) + 1, floor(slot / grid.x) + 1
   end
