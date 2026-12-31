@@ -57,6 +57,7 @@ pfUI:RegisterModule("chatcopy", function ()
 
       -- the chat frame's messages in an edit box to copy from
       local scroll = CreateFrame("Frame", "pfChatCopy" .. i, frame, "pfUIScrollingEditBoxTemplate")
+      scroll:GetEditBox():SetReadOnly(true)
       scroll:SetAllPoints(frame)
       scroll.tex = scroll:CreateTexture(nil, "BACKGROUND")
       scroll.tex:SetColorTexture(0,0,0,.95)

@@ -770,19 +770,55 @@ pfUI:RegisterModule("chat", function ()
   -- The gsub callback for the start of an item link (its colour and item ID):
   -- the item's icon in front of it. Each start is built once and reused, so
   -- a link seen again makes no new strings. An item the client has not
-  -- cached shows a question mark, left out of the reuse so the icon shows
-  -- once the item is known.
+  -- cached shows a question mark and is asked for once; when it loads,
+  -- FillItemIcons puts the icon in place of the question mark.
   local itemLinkStarts = {}
+  local requestedItems = {}
+  local OnItemLoaded
   local function AddItemIcon(start, id)
     local cached = itemLinkStarts[start]
     if cached then return cached end
-    local icon = C_Item.GetItemIconByID(tonumber(id))
+    id = tonumber(id)
+    local icon = C_Item.GetItemIconByID(id)
     if not icon then
+      if not requestedItems[id] then
+        requestedItems[id] = true
+        ItemEventListener:AddCallback(id, OnItemLoaded)
+      end
       return unknownItemIcon .. start
     end
     cached = ItemIconMarkup(icon) .. start
     itemLinkStarts[start] = cached
     return cached
+  end
+
+  -- [ FillItemIcons ]
+  -- Returns a chat line with the question marks of the items known by now
+  -- replaced by their icons.
+  local unknownItemPattern = unknownItemIcon:gsub("(%p)", "%%%1") .. "(|c%x%x%x%x%x%x%x%x|Hitem:(%d+))"
+  local function FillItemIcons(text)
+    if not text:find(unknownItemIcon, 1, true) then return text end
+    return (text:gsub(unknownItemPattern, AddItemIcon))
+  end
+
+  -- Once an item loads, the printed messages that link it are changed in
+  -- place, so the chat history and the copy box read the icon as well.
+  local function HasKnownIcon(text)
+    return text and FillItemIcons(text) ~= text
+  end
+
+  local function FillMessage(text, ...)
+    return FillItemIcons(text), ...
+  end
+
+  function OnItemLoaded(_, success)
+    if not success then return end
+    for i=1, NUM_CHAT_WINDOWS do
+      local frame = _G["ChatFrame"..i]
+      if not frame.pfCombatLog then
+        frame:TransformMessages(HasKnownIcon, FillMessage)
+      end
+    end
   end
 
   -- the timestamp of the current second
@@ -930,7 +966,7 @@ pfUI:RegisterModule("chat", function ()
         -- write history to chat, newest first, above the lines already there;
         -- after the colour come the id slot and the mark SaveChatHistory reads
         for _, msg in ipairs(GetChatHistory()[i] or {}) do
-          _G["ChatFrame"..i]:BackFillMessage(msg, .7,.7,.7, nil, true)
+          _G["ChatFrame"..i]:BackFillMessage(FillItemIcons(msg), .7,.7,.7, nil, true)
         end
       end
 

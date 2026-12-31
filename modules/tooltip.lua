@@ -272,12 +272,25 @@ pfUI:RegisterModule("tooltip", function ()
   -- world unit stops naming it once the cursor leaves, so a fading tooltip is
   -- left to fade -- and waits a frame: the rebuild re-points this frame's
   -- registration, which the dispatch is still walking.
+  -- The rebuild is a fresh show -- hidden, owned again, set -- because
+  -- addons such as pfQuest and Questie add their lines from the OnShow of a
+  -- child frame, which a SetUnit on a shown tooltip never fires. Hide forgets
+  -- the owner and ANCHOR_NONE clears the points, so a tooltip the default
+  -- anchor placed (ANCHOR_NONE, or ANCHOR_CURSOR in pfUI's cursor mode) is
+  -- placed by it again; any other keeps its anchor type.
   local function Retarget()
     local _, unit = GameTooltip:GetUnit()
     local _, guid = GameTooltip:GetUnitGUID()
-    if unit and GameTooltip:IsShown() and UnitGUID(unit) == guid then
-      GameTooltip:SetUnit(unit)
+    if not unit or not GameTooltip:IsShown() or UnitGUID(unit) ~= guid then return end
+
+    local owner, anchor = GameTooltip:GetOwner(), GameTooltip:GetAnchorType()
+    GameTooltip:Hide()
+    if anchor == "ANCHOR_NONE" or anchor == "ANCHOR_CURSOR" then
+      GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+    else
+      GameTooltip:SetOwner(owner, anchor)
     end
+    GameTooltip:SetUnit(unit)
   end
 
   pfUI.tooltip.retarget = CreateFrame("Frame")
@@ -291,10 +304,71 @@ pfUI:RegisterModule("tooltip", function ()
     pfUI.tooltip:UpdateUnit()
   end)
 
+  -- Takes a line the client wrote out of the tooltip. The client's sizing
+  -- skips a hidden line, and the line below moves up to the one above. The
+  -- client never anchors its lines again, so the next clear puts it back.
+  local collapsed
+  local function AnchorLine(line, above)
+    _G["GameTooltipTextLeft"..line]:SetPoint("TOPLEFT", _G["GameTooltipTextLeft"..above], "BOTTOMLEFT", 0, -2)
+  end
+
+  local function CollapseLine(line)
+    _G["GameTooltipTextLeft"..line]:Hide()
+    AnchorLine(line + 1, line - 1)
+    collapsed = line
+  end
+
   -- the buff row belongs to the unit it was built for
   GameTooltip:HookScript("OnTooltipCleared", function()
     pfUI.tooltip:UpdateBuffs("none")
+    if collapsed then
+      AnchorLine(collapsed + 1, collapsed)
+      collapsed = nil
+    end
   end)
+
+  -- finds the level line in any locale: "Level %s", its %s a number or ??
+  local levelpattern = TOOLTIP_UNIT_LEVEL:gsub("(%W)", "%%%1"):gsub("%%%%s", "([%%d?]+)")
+
+  -- The level in its difficulty color, and for a living player the race icon,
+  -- race and class in place of the client's "Level 17 Human Paladin (Player)".
+  local function DecorateLevel(unit, line, text, level)
+    -- ?? is a boss or a hostile unit at least ten levels above the player
+    local color = rgbhex(GetDifficultyColor(tonumber(level) or UnitLevel("player") + 10))
+    local race, class = UnitRace(unit), UnitClass(unit)
+    if UnitIsPlayer(unit) and race and class and not text:find(CORPSE, 1, true) then
+      local icon = GetRaceIcon(UnitRaceBase(unit), UnitSex(unit))
+      if icon ~= "" then icon = icon .. " " end
+      class = PFUI_CLASS_COLORS[UnitClassBase(unit)]:WrapTextInColorCode(class)
+      line:SetText(color .. level .. "|r " .. icon .. race .. " " .. class)
+    else
+      line:SetText((text:gsub("([%d?]+)", color .. "%1|r", 1)))
+    end
+  end
+
+  -- Replaces the client's PvP line with an emblem before the name, and
+  -- decorates the level line. A flagged unit of neither faction has no emblem
+  -- and keeps its PvP line.
+  local function DecorateUnit(unit)
+    local pvpicon = GetPVPIcon(unit)
+    if pvpicon then
+      GameTooltipTextLeft1:SetText(pvpicon .. " " .. GameTooltipTextLeft1:GetText())
+    end
+
+    local leveled
+    for i = 2, GameTooltip:NumLines() do
+      local line = _G["GameTooltipTextLeft"..i]
+      local text = line:GetText() or ""
+      local _, _, level = text:find(levelpattern)
+      if level and not leveled then
+        DecorateLevel(unit, line, text, level)
+        leveled = true
+      elseif pvpicon and text == PVP_ENABLED then
+        CollapseLine(i)
+        break
+      end
+    end
+  end
 
   GameTooltip:HookScript("OnHide", function()
     pfUI.tooltip:UpdateBuffs("none")
@@ -333,6 +407,9 @@ pfUI:RegisterModule("tooltip", function ()
           GameTooltip:AppendText(" |cff666666["..pvptitle.."]|r")
         end
       end
+
+      -- before pfUI adds lines of its own
+      if C.tooltip.uniticons == "1" then DecorateUnit(unit) end
 
       if guild then
         local rank = ""

@@ -192,8 +192,14 @@ pfUI:RegisterSkin("Options - Interface", function ()
         slider:SetPoint("RIGHT", -19, 0)
       end
       SkinSlider(slider)
-      SkinArrowButton(row.SliderWithSteppers.Back, "left")
-      SkinArrowButton(row.SliderWithSteppers.Forward, "right")
+
+      -- the steppers draw their arrow as an unnamed texture, not as button
+      -- art, and are narrow boxes in that arrow's shape, 11x19 and 9x18
+      local back, forward = row.SliderWithSteppers.Back, row.SliderWithSteppers.Forward
+      StripTextures(back)
+      StripTextures(forward)
+      SkinArrowButton(back, "left", 14)
+      SkinArrowButton(forward, "right", 14)
     end
 
     if row.Control and row.Control.Dropdown then

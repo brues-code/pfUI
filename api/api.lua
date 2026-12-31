@@ -119,6 +119,9 @@ end
 -- return:      [bool]          true if it is the player, otherwise false
 pfUI.api.IsPlayerGuid = _G.IsPlayerGuid
 
+pfUI.api.UnitGUID = ClassicAPI.UnitGUID
+pfUI.api.unpack = ClassicAPI.unpack
+
 -- [ GetUnbuffedRoster ]
 -- Returns a comma-joined, colored list of group members missing the named aura.
 -- name         [string]        the localized aura name to check for
@@ -171,6 +174,7 @@ local FACTION_ICON = {
   Alliance = "|TInterface\\TargetingFrame\\UI-PVP-Alliance:0:0:0:0:64:64:5:37:3:35|t",
   Horde    = "|TInterface\\TargetingFrame\\UI-PVP-Horde:0:0:0:0:64:64:5:37:3:35|t",
 }
+local FFA_ICON = "|TInterface\\TargetingFrame\\UI-PVP-FFA:0:0:0:0:64:64:5:37:3:35|t"
 
 -- [ GetFactionIcon ]
 -- Resolves an inline faction emblem from the englishRace key stored in L["race"].
@@ -180,6 +184,18 @@ function pfUI.api.GetFactionIcon(raceKey)
   local info = raceKey and L["race"][raceKey]
   if not info then return "" end
   return FACTION_ICON[info.faction] or ""
+end
+
+-- [ GetPVPIcon ]
+-- Builds the inline emblem of a unit flagged for PvP, as the target frame
+-- shows it: the free-for-all emblem, or the one of the unit's faction.
+-- 'unit'       [string]        the unitstring
+-- return:      [string]        inline texture escape, or nil for a unit that is
+--                              not flagged or belongs to neither faction
+function pfUI.api.GetPVPIcon(unit)
+  if UnitIsPVPFreeForAll(unit) then return FFA_ICON end
+  local faction = UnitIsPVP(unit) and UnitFactionGroup(unit)
+  return faction and FACTION_ICON[faction] or nil
 end
 
 -- [ strvertical ]
@@ -732,7 +748,7 @@ function pfUI.api.LoadMovable(frame, init)
     frame:SetScale(frame.posdata.scale)
 
     for id, point in pairs(frame.posdata.pos) do
-      local a, b, c, d, e = unpack(point)
+      local a, b, c, d, e = ClassicAPI.unpack(point)
       -- skip if anchoring to itself (would cause WoW error)
       if a and b and b ~= frame and b ~= frame:GetName() then
         frame:SetPoint(a,b,c,d,e)
@@ -811,7 +827,7 @@ function pfUI.api.AlignToPosition(frame, anchor, position, spacing)
     return
   end
 
-  local point1, point2, rel1, rel2, dx, dy = unpack(align)
+  local point1, point2, rel1, rel2, dx, dy = ClassicAPI.unpack(align)
   local x, y = dx * (spacing or 0), dy * (spacing or 0)
   frame:SetPoint(point1, anchor, rel1, x, y)
   frame:SetPoint(point2, anchor, rel2, x, y)
@@ -905,7 +921,7 @@ local color_cache = setmetatable({}, {
   end
 })
 function pfUI.api.GetStringColor(colorstr)
-  return unpack(color_cache[colorstr])
+  return ClassicAPI.unpack(color_cache[colorstr])
 end
 
 -- [ GetStringColorObject ]

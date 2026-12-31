@@ -76,6 +76,8 @@ pfUI:RegisterModule("actionbar", function ()
     -- action slots take ACTION_USABLE_CHANGED; the stance buttons still
     -- need a pass on this one
     ["ACTIONBAR_UPDATE_USABLE"] = "stance",
+    -- the pet's power decides which of its spells it can afford
+    ["UNIT_POWER_UPDATE"] = "pet",
     ["ACTIONBAR_UPDATE_STATE"] = "state",
     -- the active border of attack, auto repeat and tradeskill actions
     ["PLAYER_ENTER_COMBAT"] = "state",
@@ -89,6 +91,8 @@ pfUI:RegisterModule("actionbar", function ()
     -- fires on every ammo shot / consumable use, but only counts, equipped
     -- state, cooldowns and usability can change from it
     ["UNIT_INVENTORY_CHANGED"] = "inventory",
+    -- the reagents and items in the bags
+    ["BAG_UPDATE_DELAYED"] = "inventory",
     -- the keybind text of every button, shown or not
     ["UPDATE_BINDINGS"] = "bindings",
   }
@@ -368,14 +372,11 @@ pfUI:RegisterModule("actionbar", function ()
     if self.bar == 11 or self.bar == 12 then return end
     local sid = self.id
 
-    -- update consumables
-    if IsConsumableAction(sid) then
-      self.count:SetText(GetActionCount(sid))
-    elseif IsReagentAction and IsReagentAction(sid) then
-      self.count:SetText(GetReagentCount(sid))
-    else
-      self.count:SetText(nil)
-    end
+    -- the items left, or the casts a spell's reagents allow. The global
+    -- IsConsumableAction knows items only, so they keep their count without
+    -- the reagent option.
+    local showcount = C.bars.reagents == "1" or IsConsumableAction(sid)
+    self.count:SetText(showcount and C_ActionBar.GetActionDisplayCount(sid) or "")
 
     -- equipped item
     self.equipped:SetShown(IsEquippedAction(sid) and C.bars.showequipped == "1")
@@ -518,7 +519,10 @@ pfUI:RegisterModule("actionbar", function ()
       _, _, _, usable = GetShapeshiftFormInfo(sid)
       oom = nil
     elseif self.bar == 12 then
-      usable, oom = true, nil
+      -- a pet that cannot act desaturates the whole bar (ButtonSlotUpdate);
+      -- a slot it cannot use while it can act is a spell it cannot afford
+      usable = true
+      oom = not GetPetActionSlotUsable(sid) and GetPetActionsUsable()
     else
       usable, oom = IsUsableAction(sid)
     end
@@ -608,10 +612,14 @@ pfUI:RegisterModule("actionbar", function ()
   -- holds the bar frames, bars[1] to bars[12]
   local bars = CreateFrame("Frame", "pfActionBar", UIParent)
 
-  -- Updates wait for the next frame, so the events of one frame share one
-  -- pass. Passes and full updates skip hidden bars, which catch up as they
+  -- Updates wait for the flusher's OnUpdate, so the events of one frame share
+  -- one pass. Passes and full updates skip hidden bars, which catch up as they
   -- show (BarShowHide). The shown buttons of a bar are its first `count` ones.
-  local scheduled
+  -- The flusher frame runs them from its OnUpdate, not RunNextFrame: 1.12
+  -- addons that replace the action API, such as SuperMacro's
+  -- GetActionCooldown, read `this`, which a RunNextFrame callback leaves nil.
+  local flusher = CreateFrame("Frame")
+  flusher:Hide()
 
   -- calls func on the buttons that show a slot: its own button and the main
   -- bar button paged to it
@@ -631,11 +639,19 @@ pfUI:RegisterModule("actionbar", function ()
     if button:IsVisible() then pfUI.bars.ButtonFullUpdate(button) end
   end
 
+  -- the usable state of a shown bar's buttons
+  local function BarUsableUpdate(bar)
+    if not bar:IsVisible() then return end
+    for j = 1, bar.count do
+      ButtonUsableUpdate(bar[j])
+    end
+  end
+
   local function Flush()
-    scheduled = nil
+    flusher:Hide()
 
     local inventory, cooldown, state = passcache.inventory, passcache.cooldown, passcache.state
-    local stance, bindings = passcache.stance, passcache.bindings
+    local stance, pet, bindings = passcache.stance, passcache.pet, passcache.bindings
     table.wipe(passcache)
 
     if inventory or cooldown or state then
@@ -653,10 +669,10 @@ pfUI:RegisterModule("actionbar", function ()
       end
     end
 
-    if stance and not inventory and bars[11]:IsVisible() then
-      for j = 1, bars[11].count do
-        ButtonUsableUpdate(bars[11][j])
-      end
+    -- the inventory pass already covers the usable state of every bar
+    if not inventory then
+      if stance then BarUsableUpdate(bars[11]) end
+      if pet then BarUsableUpdate(bars[12]) end
     end
 
     -- the keybinds of hidden buttons as well, as they don't catch up on them
@@ -673,10 +689,10 @@ pfUI:RegisterModule("actionbar", function ()
     end
   end
 
+  flusher:SetScript("OnUpdate", Flush)
+
   local function Schedule()
-    if scheduled then return end
-    scheduled = true
-    RunNextFrame(Flush)
+    flusher:Show()
   end
 
   -- queues a full update of the button in a slot
@@ -771,12 +787,13 @@ pfUI:RegisterModule("actionbar", function ()
     end
   end
 
-  -- The only unit events in the tables above; both concern the player alone.
-  -- Each register replaces the units, so these must not also go through a
-  -- plain RegisterEvent, which would clear the filter.
+  -- The only unit events in the tables above, each for one unit. Each
+  -- register replaces the units, so these must not also go through a plain
+  -- RegisterEvent, which would clear the filter.
   local event_units = {
     ["UNIT_INVENTORY_CHANGED"] = "player",
     ["UNIT_PET"] = "player",
+    ["UNIT_POWER_UPDATE"] = "pet",
   }
 
   local function RegisterBarEvent(event)
@@ -1529,75 +1546,4 @@ pfUI:RegisterModule("actionbar", function ()
   pfUI.events:RegisterFrameEventAndCallback("ACTIONBAR_HIDEGRID", function() pfUI.bars:UpdateGrid(0) end)
   pfUI.events:RegisterFrameEventAndCallback("PET_BAR_SHOWGRID", function() pfUI.bars:UpdateGrid(1, "PET") end)
   pfUI.events:RegisterFrameEventAndCallback("PET_BAR_HIDEGRID", function() pfUI.bars:UpdateGrid(0, "PET") end)
-
-  -- reagent counter
-  if C.bars.reagents == "1" then
-    local reagent_slots = { }   -- action slot -> first reagent itemID
-    local reagent_counts = { }  -- itemID -> count in player's inventory
-
-    -- For a given action slot, resolve the spell's first reagent itemID
-    -- via GetActionInfo + C_Spell.GetSpellReagents. Macro actions and
-    -- bag-item actions are skipped (their reagent resolution would need a
-    -- macro-body parse / item-effect lookup that we don't bother with).
-    local function UpdateSlot(slot)
-      local newID = nil
-      if HasAction(slot) then
-        local kind, spellID = GetActionInfo(slot)
-        if kind == "spell" and spellID then
-          local reagents = C_Spell.GetSpellReagents(spellID)
-          if reagents and reagents[1] then
-            newID = reagents[1].itemID
-          end
-        end
-      end
-
-      if reagent_slots[slot] ~= newID then
-        reagent_slots[slot] = newID
-        if newID then
-          reagent_counts[newID] = reagent_counts[newID] or C_Item.GetItemCount(newID)
-        end
-        QueueSlot(slot)
-      end
-    end
-
-    -- Recount every tracked reagent and flag its buttons for a refresh.
-    local RecountReagents = function()
-      for itemID in pairs(reagent_counts) do
-        reagent_counts[itemID] = C_Item.GetItemCount(itemID)
-      end
-      for slot in pairs(reagent_slots) do
-        QueueSlot(slot)
-      end
-    end
-
-    local reagentcounter = CreateFrame("Frame", "pfReagentCounter", UIParent)
-    reagentcounter:RegisterEvent("PLAYER_ENTERING_WORLD")
-    reagentcounter:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-    reagentcounter:RegisterEvent("BAG_UPDATE_DELAYED")
-    reagentcounter:SetScript("OnEvent", function()
-      if event == "ACTIONBAR_SLOT_CHANGED" then
-        -- arg1 is the changed slot; 0 (or nil) means "all slots"
-        if arg1 and arg1 > 0 then
-          UpdateSlot(arg1)
-        else
-          for slot = 1, 120 do UpdateSlot(slot) end
-        end
-      elseif event == "BAG_UPDATE_DELAYED" then
-        -- inventory changed: refresh the counts we already track
-        RecountReagents()
-      else
-        -- PLAYER_ENTERING_WORLD: seed the full reagent map (UpdateSlot seeds
-        -- each new reagent's count; a BAG_UPDATE_DELAYED follows during login)
-        for slot = 1, 120 do UpdateSlot(slot) end
-      end
-    end)
-
-    function IsReagentAction(slot)
-      return reagent_slots[slot] and true or nil
-    end
-
-    function GetReagentCount(slot)
-      return reagent_counts[reagent_slots[slot]]
-    end
-  end
 end)

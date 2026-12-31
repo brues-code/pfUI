@@ -53,7 +53,8 @@ pfUI:RegisterSkin("Character", function ()
 
   CharacterFrameTab1:ClearAllPoints()
   CharacterFrameTab1:SetPoint("TOPLEFT", CharacterFrame.backdrop, "BOTTOMLEFT", bpad, -(border + (border == 1 and 1 or 2)))
-  for i = 1, 5 do
+  -- five tabs, and OctoWoW's Stats tab as the sixth
+  for i = 1, CharacterFrame.numTabs do
     local tab = _G["CharacterFrameTab"..i]
     local lastTab = _G["CharacterFrameTab"..(i-1)]
     if lastTab and lastTab:IsShown() then
@@ -92,7 +93,16 @@ pfUI:RegisterSkin("Character", function ()
       CharacterFrameTab3:SetPoint("LEFT", HasPetUI() and CharacterFrameTab2 or CharacterFrameTab1, "RIGHT", border*2 + 1, 0)
     end
 
+    -- dim the slots the enchant, oil or stone that waits for an item cannot go on
+    local itemLocation = ItemLocation:CreateEmpty()
+    local MISMATCH = ItemButtonUtil.ItemContextMatchResult.Mismatch
+    local function UpdateSlotItemContext(slot)
+      itemLocation:SetEquipmentSlot(slot:GetID())
+      slot:SetAlpha(ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH and .25 or 1)
+    end
+
     local function RefreshCharacterSlot(slot)
+      UpdateSlotItemContext(slot)
       local slotId = slot:GetID()
       local itemID = GetInventoryItemID("player", slotId)
       if slot and slot.backdrop then
@@ -166,6 +176,41 @@ pfUI:RegisterSkin("Character", function ()
     end)
 
     hooksecurefunc("PetTab_Update", RefreshPetPosition)
+
+    ItemButtonUtil.RegisterCallback(ItemButtonUtil.Event.ItemContextChanged, function()
+      for _, slotName in pairs(slots) do
+        UpdateSlotItemContext(_G["Character"..slotName])
+      end
+    end)
+
+    -- Opening the character frame must not close another panel: a trade the
+    -- enchant is meant for, or the Enchanting window (doublewide) when there
+    -- is no room to its right.
+    local function HasRoomForCharacterFrame()
+      if GetUIPanel("left") or GetUIPanel("center") or GetUIPanel("right") then return false end
+      return not GetUIPanel("doublewide") or CanShowRightUIPanel(CharacterFrame)
+    end
+
+    -- Opens the character frame when the enchant that waits for an item can
+    -- go on something equipped, and closes it again once the enchant stops
+    -- waiting.
+    local closeOnItemContextEnd
+    pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
+      if CharacterFrame:IsShown() or not HasRoomForCharacterFrame() then return end
+      ShowCharacterFrameIfMatchesContext()
+      closeOnItemContextEnd = CharacterFrame:IsShown()
+    end)
+
+    pfUI.events:RegisterFrameEventAndCallback("UPDATE_SPELL_TARGET_ITEM_CONTEXT", function()
+      if closeOnItemContextEnd and not ItemButtonUtil.HasItemContext() then
+        closeOnItemContextEnd = nil
+        HideUIPanel(CharacterFrame)
+      end
+    end)
+
+    CharacterFrame:HookScript("OnHide", function()
+      closeOnItemContextEnd = nil
+    end)
 
     StripTextures(PaperDollFrame)
     StripTextures(CharacterAttributesFrame)
@@ -396,5 +441,43 @@ pfUI:RegisterSkin("Character", function ()
     SkillDetailStatusBarUnlearnButton:SetPoint("LEFT", SkillDetailStatusBar, "RIGHT", 6, 0)
     SkillDetailStatusBarUnlearnButton:SetPushedTexture(nil)
     SkillDetailStatusBarUnlearnButton:SetNormalTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+  end
+
+  if OctoStatistics then -- Stats Tab (OctoWoW)
+    -- it checks the tab row every frame and resizes it for the stock tabs'
+    -- art and overlap, which would undo the widths SkinTab sets
+    OctoStatistics.fitter:Hide()
+
+    -- the window art only: the divider between the two lists is in ARTWORK
+    StripTextures(OctoStatisticsFrame, nil, "BACKGROUND")
+
+    StripTextures(OctoStatisticsRowScroll)
+    SkinScrollbar(OctoStatisticsRowScrollScrollBar)
+    SkinScrollbar(OctoStatisticsCategoryScrollScrollBar)
+
+    -- coin icons in place of the letters it writes after the numbers of an
+    -- amount of money
+    _G.OCTOSTATISTICS_GOLD = GetCoinTextureString(10000):gsub("^%d+", "")
+    _G.OCTOSTATISTICS_SILVER = GetCoinTextureString(100):gsub("^%d+", "")
+    _G.OCTOSTATISTICS_COPPER = GetCoinTextureString(1):gsub("^%d+", "")
+
+    local categories = {}
+    local category = OctoStatisticsCategory1
+    while category do
+      SkinCollapseButton(category)
+      category.icon:SetPoint("LEFT", 2, 0)
+      _G[category:GetName().."Icon"]:SetAlpha(0)
+      table.insert(categories, category)
+      category = _G["OctoStatisticsCategory"..(#categories + 1)]
+    end
+
+    -- the "+" and "-" are a texture of their own here, not the button's
+    -- normal texture that SkinCollapseButton follows
+    hooksecurefunc(OctoStatistics, "UpdateCategories", function()
+      for _, category in ipairs(categories) do
+        local icon = _G[category:GetName().."Icon"]
+        category:SetNormalTexture(icon:IsShown() and icon:GetTexture())
+      end
+    end)
   end
 end)

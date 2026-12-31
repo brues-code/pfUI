@@ -132,34 +132,18 @@ pfUI:RegisterModule("thirdparty", function()
   do -- bag sort addon
     pfUI.thirdparty.bagsort = nil
     -- Third-party sort addons (SortBags, MrPlow, etc.) override pfUI's built-
-    -- in sorter by rebinding the existing pfUI.bag.{right,left}.sort buttons
-    -- created in modules/bags.lua. First-come-first-served — if multiple
+    -- in sorter by registering handlers on pfUI.bag, which the sort buttons
+    -- and auto-sort dispatch through. First-come-first-served — if multiple
     -- third-party sorters are installed, the first to register wins.
     function pfUI.thirdparty.RegisterBagSort(name, bag, bagtooltip, bank, banktooltip)
       if pfUI.thirdparty.bagsort then return end
-      if not pfUI.bag or not pfUI.bag.right or not pfUI.bag.right.sort then return end
+      if not pfUI.bag then return end
 
       pfUI.thirdparty.bagsort = name
-
-      -- Rebind bag (right) button
-      local rb = pfUI.bag.right.sort
-      rb:SetScript("OnClick", bag)
-      rb:SetScript("OnEnter", function()
-        rb.backdrop:SetBackdropBorderColor(1,1,.25,1)
-        rb.texture:SetVertexColor(1,1,.25,1)
-        if bagtooltip then bagtooltip() end
-      end)
-
-      -- Rebind bank (left) button
-      if pfUI.bag.left and pfUI.bag.left.sort then
-        local lb = pfUI.bag.left.sort
-        lb:SetScript("OnClick", bank)
-        lb:SetScript("OnEnter", function()
-          lb.backdrop:SetBackdropBorderColor(1,1,.25,1)
-          lb.texture:SetVertexColor(1,1,.25,1)
-          if banktooltip then banktooltip() end
-        end)
-      end
+      pfUI.bag.sortBags = bag
+      pfUI.bag.sortBagsTooltip = bagtooltip
+      pfUI.bag.sortBankBags = bank
+      pfUI.bag.sortBankTooltip = banktooltip
     end
   end
 
@@ -169,30 +153,28 @@ pfUI:RegisterModule("thirdparty", function()
   HookAddon("MrPlow", function()
     if C.thirdparty.mrplow.enable == "0" then return end
 
-    EventUtil.RegisterOnceFrameEventAndCallback("PLAYER_ENTERING_WORLD", function()
-      local MrPlowL = AceLibrary and AceLibrary("AceLocale-2.2"):new("MrPlow")
-      if not (MrPlowL and MrPlowL["Bank"]) then return end
+    local MrPlowL = AceLibrary and AceLibrary("AceLocale-2.2"):new("MrPlow")
+    if not (MrPlowL and MrPlowL["Bank"]) then return end
 
-      pfUI.thirdparty.RegisterBagSort("MrPlow",
-        function()
-          MrPlow:Works()
-        end,
-        function()
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(MrPlowL["Mr Plow"])
-          GameTooltip:AddLine(MrPlowL["The Works"],1,1,1)
-          GameTooltip:Show()
-        end,
-        function()
-          MrPlow:Works(MrPlowL["Bank"])
-        end,
-        function()
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(MrPlowL["Mr Plow"])
-          GameTooltip:AddLine(MrPlowL["Bank"],1,1,1)
-          GameTooltip:Show()
-        end)
-    end)
+    pfUI.thirdparty.RegisterBagSort("MrPlow",
+      function()
+        MrPlow:Works()
+      end,
+      function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(MrPlowL["Mr Plow"])
+        GameTooltip:AddLine(MrPlowL["The Works"],1,1,1)
+        GameTooltip:Show()
+      end,
+      function()
+        MrPlow:Works(MrPlowL["Bank"])
+      end,
+      function()
+        GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+        GameTooltip:SetText(MrPlowL["Mr Plow"])
+        GameTooltip:AddLine(MrPlowL["Bank"],1,1,1)
+        GameTooltip:Show()
+      end)
   end)
 
   -- ShaguDPS Damage Meter

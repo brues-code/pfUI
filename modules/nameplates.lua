@@ -115,9 +115,6 @@ pfUI:RegisterModule("nameplates", function ()
     local N = C.nameplates
     cfg.showcastbar = N.showcastbar == "1"
     cfg.targetcastbar = N.targetcastbar == "1"
-    cfg.notargalpha = tonumber(N.notargalpha) or 0.5
-    if cfg.notargalpha > 1 then cfg.notargalpha = cfg.notargalpha / 100 end
-    if cfg.notargalpha > 1 then cfg.notargalpha = 1 end
     cfg.namefightcolor = N.namefightcolor == "1"
     cfg.spellname = N.spellname == "1"
     cfg.showhp = N.showhp == "1"
@@ -148,6 +145,7 @@ pfUI:RegisterModule("nameplates", function ()
     cfg.totemicons = N.totemicons == "1"
     cfg.cpdisplay = N.cpdisplay == "1"
     cfg.showguildname = N.showguildname == "1"
+    cfg.showpvpicon = N.showpvpicon == "1"
     cfg.abbrevname = C.unitframes.abbrevname == "1"
     cfg.friendclassnamec = N.friendclassnamec == "1"
     -- the plate castbars' text bindings hold this formatter, so they pick the
@@ -512,15 +510,19 @@ pfUI:RegisterModule("nameplates", function ()
     return name
   end
 
-  -- Name, and the guild or subname line under it. Returns whether the name
-  -- changed, and whether the guild line came or went, which moves the
-  -- name-only anchors.
-  local function ApplyName(plate, name, guild)
+  -- Name, with the PvP emblem before it, and the guild or subname line under
+  -- it. Returns whether the name changed, and whether the guild line came or
+  -- went, which moves the name-only anchors.
+  local function ApplyName(plate, name, guild, pvpicon)
     local renamed, relayout
     if name ~= plate.rawname then
       plate.rawname = name
-      plate.name:SetText(GetNameString(name))
       renamed = true
+    end
+    if renamed or pvpicon ~= plate.pvpicon then
+      plate.pvpicon = pvpicon
+      local text = GetNameString(name)
+      plate.name:SetText(pvpicon and pvpicon .. " " .. text or text)
     end
 
     if guild then
@@ -549,7 +551,7 @@ pfUI:RegisterModule("nameplates", function ()
   local function ReadName(plate)
     local unit = plate.unit
     local guild = cfg.showguildname and (plate.player and GetGuildInfo(unit) or UnitSubName(unit)) or nil
-    return ApplyName(plate, UnitName(unit), guild)
+    return ApplyName(plate, UnitName(unit), guild, cfg.showpvpicon and GetPVPIcon(unit) or nil)
   end
 
   -- UNIT_NAME_UPDATE. The layout follows when the guild line moved, or a
@@ -562,6 +564,11 @@ pfUI:RegisterModule("nameplates", function ()
       if plate.creatureType == 11 then relayout = true end
     end
     if relayout then UpdateLayout(plate) end
+  end
+
+  -- UNIT_FLAGS / UNIT_FACTION: the PvP flag can change with either
+  local function UpdatePVPIcon(plate)
+    if cfg.showpvpicon and GetPVPIcon(plate.unit) ~= plate.pvpicon then UpdateName(plate) end
   end
 
   -- the level, "??" at 0 or below, and the classification's mark
@@ -911,29 +918,19 @@ pfUI:RegisterModule("nameplates", function ()
     SetCombo(plate, plate.istarget and cfg.cpdisplay and GetComboPoints("target") or 0)
   end
 
-  local function UpdateAlpha(plate)
-    local alpha = (plate.istarget or not targetGuid) and 1 or cfg.notargalpha
-    if plate.alpha == alpha then return end
-    plate.alpha = alpha
-    plate:SetAlpha(alpha)
-  end
-
   -- The engine's plates draw in the world frame's stratum, under every UI
   -- stratum, and the overlay inherits it; a SetFrameStrata would lift it into
   -- the UI's and over the chat. The target rises above the other plates by
-  -- level instead: raise the engine frame, then re-parent the overlay, which
-  -- moves its whole subtree to the new parent level.
+  -- level instead: raise the engine frame, then have the overlay take its
+  -- parent's level again, which moves its whole subtree along.
   local TARGET_RAISE = 20
 
   local function UpdateStacking(plate)
     local raised = plate.istarget and true or nil
     if plate.raised == raised then return end
     plate.raised = raised
-    local parent = plate.parent
-    parent:SetFrameLevel(plate.baselevel + (raised and TARGET_RAISE or 0))
-    -- SetParent does nothing for the same parent, so it goes through nil
-    plate:SetParent(nil)
-    plate:SetParent(parent)
+    plate.parent:SetFrameLevel(plate.baselevel + (raised and TARGET_RAISE or 0))
+    plate:SetUsingParentLevel(true)
   end
 
   -- ============================================================================
@@ -1069,9 +1066,15 @@ pfUI:RegisterModule("nameplates", function ()
     UNIT_HEALTH = UpdateHealth,
     UNIT_MAXHEALTH = UpdateHealth,
     UNIT_AURA_DELTA = UpdateDebuffs,
-    UNIT_FLAGS = UpdateFlags,
+    UNIT_FLAGS = function(plate)
+      UpdateFlags(plate)
+      UpdatePVPIcon(plate)
+    end,
     UNIT_DYNAMIC_FLAGS = UpdateTapped,
-    UNIT_FACTION = UpdateUnitType,
+    UNIT_FACTION = function(plate)
+      UpdateUnitType(plate)
+      UpdatePVPIcon(plate)
+    end,
     UNIT_LEVEL = UpdateLevel,
     UNIT_CLASSIFICATION_CHANGED = UpdateLevel,
     UNIT_NAME_UPDATE = UpdateName,
@@ -1136,7 +1139,6 @@ pfUI:RegisterModule("nameplates", function ()
     UpdateDebuffs(plate)
     UpdateCombo(plate)
     UpdateStacking(plate)
-    UpdateAlpha(plate)
     UpdateCast(plate)
     if cfg.targetzoom and plate.istarget then StartZoom(plate, true) end
   end
@@ -1472,6 +1474,9 @@ pfUI:RegisterModule("nameplates", function ()
 
     platecount = platecount + 1
     local nameplate = BuildPlate(parent, "pfNamePlate" .. platecount, raidicon)
+    -- The overlay sets no alpha: it fades with the engine's plate, by the
+    -- game's nameplate alpha cvars, until its first SetAlpha.
+    nameplate:SetUsingParentLevel(true) -- see UpdateStacking
     nameplate.parent = parent
     nameplate.baselevel = parent:GetFrameLevel()
     nameplate.castbar.onExpire = function() ExpireCast(nameplate) end
@@ -1531,6 +1536,7 @@ pfUI:RegisterModule("nameplates", function ()
         } },
       { name = UnitName("player"), guild = GetGuildInfo("player") or GUILD,
         unittype = "FRIENDLY_PLAYER", class = UnitClassBase("player"), creatureType = 7,
+        pvpicon = GetFactionIcon(UnitRaceBase("player")),
         level = level, hp = floor(hpmax * .85), hpmax = hpmax },
     }
   end
@@ -1551,7 +1557,7 @@ pfUI:RegisterModule("nameplates", function ()
     plate.creatureType = s.creatureType
     plate.incombat = s.target
 
-    ApplyName(plate, s.name, cfg.showguildname and s.guild or nil)
+    ApplyName(plate, s.name, cfg.showguildname and s.guild or nil, cfg.showpvpicon and s.pvpicon or nil)
     ApplyLevel(plate, s.level, s.elite)
     plate.hp, plate.hpmax, plate.fullhp = s.hp, s.hpmax, s.hp == s.hpmax
     ApplyHealth(plate)
@@ -1572,7 +1578,9 @@ pfUI:RegisterModule("nameplates", function ()
     HideDebuffs(plate, index)
 
     SetCombo(plate, s.target and cfg.cpdisplay and 3 or 0)
-    plate:SetAlpha(s.target and 1 or cfg.notargalpha)
+    -- as the game fades the real plates; below 0, a target dims none
+    local inactive = tonumber(GetCVar("nameplateNotSelectedAlpha"))
+    plate:SetAlpha((s.target or inactive < 0) and 1 or inactive)
     SetZoom(plate, s.target and cfg.targetzoom and 1 or 0)
 
     if s.raidicon then
@@ -1858,14 +1866,6 @@ pfUI:RegisterModule("nameplates", function ()
     local newplate = targetGuid and plateByGuid[targetGuid]
     if oldplate then SetTarget(oldplate, nil) end
     if newplate then SetTarget(newplate, true) end
-
-    -- having a target at all dims every other plate
-    if (old == nil) ~= (targetGuid == nil) then
-      for _, plate in pairs(plateByGuid) do UpdateAlpha(plate) end
-    else
-      if oldplate then UpdateAlpha(oldplate) end
-      if newplate then UpdateAlpha(newplate) end
-    end
   end
 
   events.PLAYER_COMBO_POINTS = function()

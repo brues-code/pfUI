@@ -77,6 +77,7 @@ pfUI:RegisterModule("bags", function ()
   pfUI.bag:RegisterEvent("BANKFRAME_OPENED")
   pfUI.bag:RegisterEvent("ITEM_LOCK_CHANGED")
   pfUI.bag:RegisterEvent("SPELLS_CHANGED")
+  pfUI.bag:RegisterEvent("MERCHANT_SHOW")
   pfUI.bag:RegisterEvent("MERCHANT_CLOSED")
   pfUI.bag:RegisterEvent("INVENTORY_SEARCH_UPDATE")
 
@@ -127,6 +128,22 @@ pfUI:RegisterModule("bags", function ()
   function pfUI.bag:QueueBagUpdate(bag)
     self.delay.UpdateBag[bag] = true
     ScheduleFlush()
+  end
+
+  function pfUI.bag:SortBags()
+    if self.sortBags then
+      self.sortBags()
+    else
+      C_Container.SortBags()
+    end
+  end
+
+  function pfUI.bag:SortBankBags()
+    if self.sortBankBags then
+      self.sortBankBags()
+    else
+      C_Container.SortBankBags()
+    end
   end
 
   pfUI.bag:SetScript("OnEvent", function()
@@ -185,6 +202,11 @@ pfUI:RegisterModule("bags", function ()
 
     if event == "BANKFRAME_CLOSED" then
       pfUI.bag.left:Hide()
+    end
+
+    if event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
+      this.atMerchant = event == "MERCHANT_SHOW"
+      this.delay.UpdateSearch = true
     end
 
     if event == "MERCHANT_CLOSED" then
@@ -267,8 +289,8 @@ pfUI:RegisterModule("bags", function ()
           frame.chatWasOpen = true
           chat:Hide()
         end
-        if C.appearance.bags.autoSortOnOpen == "1" then
-          C_Container.SortBags()
+        if object ~= "bank" and C.appearance.bags.autoSortOnOpen == "1" then
+          pfUI.bag:SortBags()
         end
         pfUI.bag:CreateBags(object)
         PlaySound("INTERFACESOUND_BACKPACKOPEN")
@@ -280,6 +302,7 @@ pfUI:RegisterModule("bags", function ()
           frame.chatWasOpen = false
         end
         PlaySound("INTERFACESOUND_BACKPACKCLOSE")
+        frame.closeOnItemContextEnd = nil
         if frame.opened then
           frame.opened = nil
           pfUI.events:TriggerEvent("bag:closed", object)
@@ -401,12 +424,47 @@ pfUI:RegisterModule("bags", function ()
     end
   end
 
-  -- dim the slots that the bag search (C_Container.SetItemSearch) filters out
+  -- dim the slots that the bag search (C_Container.SetItemSearch) filters out,
+  -- those the enchant, oil or stone that waits for an item cannot go on,
+  -- and, at a merchant, those that cannot be sold
   local searchInfo = {}
+  local itemLocation = ItemLocation:CreateEmpty()
+  local MISMATCH = ItemButtonUtil.ItemContextMatchResult.Mismatch
   function pfUI.bag:UpdateSlotSearch(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot, searchInfo)
-    pfUI.bags[bag].slots[slot].frame:SetAlpha(info and info.isFiltered and .25 or 1)
+    itemLocation:SetBagAndSlot(bag, slot)
+    local dim = info and (info.isFiltered or (pfUI.bag.atMerchant and info.hasNoValue)
+      or ItemButtonUtil.GetItemContextMatchResultForItem(itemLocation) == MISMATCH)
+    pfUI.bags[bag].slots[slot].frame:SetAlpha(dim and .25 or 1)
   end
+
+  ItemButtonUtil.RegisterCallback(ItemButtonUtil.Event.ItemContextChanged, function()
+    pfUI.bag.delay.UpdateSearch = true
+    ScheduleFlush()
+  end)
+
+  -- Opens the backpack when the enchant that waits for an item can go on
+  -- something in it, and closes it again once the enchant stops waiting.
+  -- While trading, the enchant is meant for the trade window.
+  pfUI.events:RegisterFrameEventAndCallback("ENCHANT_SPELL_SELECTED", function()
+    local backpack = pfUI.bag.right
+    if backpack:IsShown() or TradeFrame:IsShown() then return end
+    for bag = 0, NUM_BAG_FRAMES do
+      if ItemButtonUtil.GetItemContextMatchResultForContainer(bag) == ItemButtonUtil.ItemContextMatchResult.Match then
+        backpack:Show()
+        backpack.closeOnItemContextEnd = true
+        return
+      end
+    end
+  end)
+
+  pfUI.events:RegisterFrameEventAndCallback("UPDATE_SPELL_TARGET_ITEM_CONTEXT", function()
+    local backpack = pfUI.bag.right
+    if backpack.closeOnItemContextEnd and not ItemButtonUtil.HasItemContext() then
+      backpack.closeOnItemContextEnd = nil
+      backpack:Hide()
+    end
+  end)
 
   function pfUI.bag:UpdateSearch()
     for bag = -2, 11 do
@@ -993,9 +1051,13 @@ pfUI:RegisterModule("bags", function ()
         frame.sort:SetScript("OnEnter", function ()
           frame.sort.backdrop:SetBackdropBorderColor(1,1,.25,1)
           frame.sort.texture:SetVertexColor(1,1,.25,1)
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(T["Sort Bags"])
-          GameTooltip:Show()
+          if pfUI.bag.sortBagsTooltip then
+            pfUI.bag.sortBagsTooltip()
+          else
+            GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+            GameTooltip:SetText(T["Sort Bags"])
+            GameTooltip:Show()
+          end
         end)
 
         frame.sort:SetScript("OnLeave", function ()
@@ -1007,7 +1069,7 @@ pfUI:RegisterModule("bags", function ()
         end)
 
         frame.sort:SetScript("OnClick", function()
-          C_Container.SortBags()
+          pfUI.bag:SortBags()
         end)
       end
 
@@ -1159,9 +1221,13 @@ pfUI:RegisterModule("bags", function ()
         frame.sort:SetScript("OnEnter", function ()
           frame.sort.backdrop:SetBackdropBorderColor(1,1,.25,1)
           frame.sort.texture:SetVertexColor(1,1,.25,1)
-          GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-          GameTooltip:SetText(T["Sort Bank"])
-          GameTooltip:Show()
+          if pfUI.bag.sortBankTooltip then
+            pfUI.bag.sortBankTooltip()
+          else
+            GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+            GameTooltip:SetText(T["Sort Bank"])
+            GameTooltip:Show()
+          end
         end)
 
         frame.sort:SetScript("OnLeave", function ()
@@ -1173,7 +1239,7 @@ pfUI:RegisterModule("bags", function ()
         end)
 
         frame.sort:SetScript("OnClick", function()
-          C_Container.SortBankBags()
+          pfUI.bag:SortBankBags()
         end)
       end
     end
